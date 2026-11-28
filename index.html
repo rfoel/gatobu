@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
+    <title>Gatobu · O gato que voa de urubu</title>
+    <meta name="description" content="Um gato caramelo montado num urubu voando pelo bairro: desvie de kombi, ônibus, barraca de feira e varal, e pegue os peixinhos." />
+    <meta name="theme-color" content="#1d4fa0" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <!-- Pegada (pegada.dev): visitas e eventos (src/analytics.ts), sem cookies -->
+    <script defer src="https://pegada.dev/p.js" data-site="snjm82ux"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Barlow+Condensed:wght@600;700;800&family=Bungee&family=Lilita+One&family=Rubik:wght@500;700;800&family=Space+Mono:wght@700&display=swap" rel="stylesheet" />
+    <style>html { background: #bfe3f0; } body { visibility: hidden; }</style>
+  </head>
+  <body>
+    <div id="stage"></div>
+    <div id="paper"></div>
+
+    <header id="hud" hidden>
+      <div class="placa peixe" id="fish-tag" aria-label="Peixinhos">
+        <svg viewBox="0 0 40 24" aria-hidden="true"><path d="M3 12c6-9 18-10 26-2l8-6v16l-8-6c-8 8-20 7-26-2z"/></svg>
+        <b id="fish">0</b>
+      </div>
+      <div class="placa dist" aria-label="Distância"><b id="dist">0</b><i>m</i></div>
+      <div class="hud-btns">
+        <button class="sinal" id="btn-sound" aria-label="Som"></button>
+        <button class="sinal" id="btn-pause" aria-label="Pausar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div id="magnet" class="placa" hidden>
+      <span>Ímã</span>
+      <i><b id="magnet-bar"></b></i>
+    </div>
+    <div id="toast" aria-live="polite"></div>
+
+    <!-- menu: tela de título sobre a cena, num painel de vidro escuro -->
+    <section id="menu" class="screen">
+      <button class="conta" id="account-btn" hidden></button>
+      <!-- o menu é um cupom de embarque, irmão do cupom do fim da corrida -->
+      <div class="entrada">
+        <div class="cupom cupom-menu">
+          <p class="cupom-head">Cupom de embarque</p>
+          <h1 class="logo">Gatobu</h1>
+          <p class="cupom-date" id="menu-date"></p>
+          <p class="cupom-line">--------------------------------</p>
+          <div id="best-line">
+            <p class="row"><span>Recorde</span><b><span id="best">0</span> m</b></p>
+            <p class="row"><span>Peixinhos</span><b id="best-fish">0</b></p>
+            <p class="cupom-line">--------------------------------</p>
+          </div>
+          <div class="keys">
+            <p class="row"><span>← →</span><b>troca de faixa</b></p>
+            <p class="row"><span>↑</span><b>sobe</b></p>
+            <p class="row"><span>↓</span><b>rasante</b></p>
+          </div>
+          <p class="touch">Arraste o dedo para o lado, para cima ou para baixo</p>
+          <div class="barras" aria-hidden="true"></div>
+          <p class="cupom-foot">boa viagem</p>
+        </div>
+        <button class="botao" id="play">Voar</button>
+        <button class="link" id="ranking-btn" hidden>Ranking</button>
+      </div>
+    </section>
+
+    <!-- janelas em papel de cupom (mesmo papel do menu e do fim) -->
+
+    <!-- entrar: email → código → nome -->
+    <dialog id="dlg-login" class="papel">
+      <button class="fechar" data-close aria-label="Fechar">×</button>
+      <form id="login-email" method="dialog">
+        <p class="cupom-head">Cadastro de passageiro</p>
+        <h2>Entrar</h2>
+        <p class="cupom-line">--------------------------------</p>
+        <p class="texto">Sem senha: mandamos um código para o seu email. Com conta, suas corridas entram no ranking.</p>
+        <label class="campo"><span>Email</span><input type="email" name="email" placeholder="seu@email.com" autocomplete="email" required /></label>
+        <button class="botao" type="submit">Mandar código</button>
+      </form>
+      <form id="login-code" method="dialog" hidden>
+        <p class="cupom-head">Cadastro de passageiro</p>
+        <h2>Código</h2>
+        <p class="cupom-line">--------------------------------</p>
+        <p class="texto">Digite os 6 números que chegaram em <b id="login-to"></b>.</p>
+        <label class="campo"><span>Código</span><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" required /></label>
+        <button class="botao" type="submit">Entrar</button>
+        <button class="link" type="button" id="login-back">Trocar email</button>
+      </form>
+      <form id="login-name" method="dialog" hidden>
+        <p class="cupom-head">Cadastro de passageiro</p>
+        <h2>Seu nome</h2>
+        <p class="cupom-line">--------------------------------</p>
+        <p class="texto">É como você aparece no ranking. Não dá para trocar depois.</p>
+        <label class="campo"><span>Nome</span><input name="name" maxlength="16" placeholder="gato_voador" autocomplete="username" required /></label>
+        <button class="botao" type="submit">Salvar</button>
+      </form>
+      <p class="erro" id="login-error" hidden></p>
+      <p class="cupom-foot">obrigado, volte sempre</p>
+    </dialog>
+
+    <!-- ranking: hoje e geral -->
+    <dialog id="dlg-ranking" class="papel">
+      <button class="fechar" data-close aria-label="Fechar">×</button>
+      <p class="cupom-head">Mercadinho do Urubu</p>
+      <h2>Ranking</h2>
+      <div class="abas" role="tablist">
+        <button role="tab" data-board="day" aria-selected="true">Hoje</button>
+        <button role="tab" data-board="all" aria-selected="false">Geral</button>
+      </div>
+      <p class="cupom-line">--------------------------------</p>
+      <p class="cabecalho"><span>#</span><span>Nome</span><span>Metros</span></p>
+      <ol class="lista" id="ranking-list"></ol>
+      <p class="cupom-line">--------------------------------</p>
+      <p class="eu" id="ranking-me" hidden></p>
+      <button class="link" id="ranking-login" hidden>Entrar para aparecer aqui</button>
+      <p class="cupom-foot">atualizado agora</p>
+    </dialog>
+
+    <!-- conta -->
+    <dialog id="dlg-conta" class="papel">
+      <button class="fechar" data-close aria-label="Fechar">×</button>
+      <p class="cupom-head">Extrato do passageiro</p>
+      <h2 id="conta-nome"></h2>
+      <p class="sub" id="conta-email"></p>
+      <p class="cupom-line">--------------------------------</p>
+      <p class="row"><span>Recorde</span><b><span id="conta-best">0</span> m</b></p>
+      <p class="row"><span>Corridas</span><b id="conta-runs">0</b></p>
+      <p class="row"><span>Peixinhos</span><b id="conta-fish">0</b></p>
+      <p class="row"><span>Voados</span><b><span id="conta-meters">0</span> km</b></p>
+      <p class="cupom-line">--------------------------------</p>
+      <button class="link" id="logout">Sair da conta</button>
+    </dialog>
+
+    <!-- pausa: cupom, igual ao menu e ao fim -->
+    <section id="paused" class="screen" hidden>
+      <div class="fim">
+        <div class="cupom">
+          <p class="cupom-head">Cupom de embarque</p>
+          <h2 class="cupom-titulo">Pausado</h2>
+          <p class="cupom-line">--------------------------------</p>
+          <p class="row"><span>Metros até aqui</span><b id="pause-dist">0 m</b></p>
+          <p class="row"><span>Peixinhos</span><b id="pause-fish">0</b></p>
+          <p class="cupom-line">--------------------------------</p>
+          <p class="cupom-foot">volto já</p>
+        </div>
+        <button class="botao" id="resume">Continuar</button>
+        <button class="link" id="quit">Voltar ao menu</button>
+      </div>
+    </section>
+
+    <!-- fim: cupom do mercadinho com carimbo -->
+    <section id="over" class="screen" hidden>
+      <div class="fim">
+        <div class="cupom">
+          <p class="cupom-head">Mercadinho do Urubu<br /><small>cupom não fiscal</small></p>
+          <p class="cupom-date" id="over-date"></p>
+          <p class="cupom-line">--------------------------------</p>
+          <p class="row"><span>Metros voados</span><b id="over-dist">0 m</b></p>
+          <p class="row"><span>Peixinhos</span><b id="over-fish">0</b></p>
+          <p class="cupom-line">--------------------------------</p>
+          <p class="row total"><span>Recorde</span><b id="over-best">0 m</b></p>
+          <p class="novo" id="over-record" hidden>recorde novo</p>
+          <p class="cupom-line" id="over-rank-line" hidden>--------------------------------</p>
+          <p class="row" id="over-rank-day" hidden><span>Ranking hoje</span><b></b></p>
+          <p class="row" id="over-rank-all" hidden><span>Ranking geral</span><b></b></p>
+          <p class="novo" id="over-rank-note" hidden></p>
+          <p class="cupom-foot">obrigado, volte sempre</p>
+          <div class="carimbo" id="over-title">Bateu!</div>
+        </div>
+        <button class="botao" id="again">De novo</button>
+        <button class="link" id="over-login" hidden>Entrar para salvar no ranking</button>
+        <button class="link" id="menu-btn">Menu</button>
+      </div>
+    </section>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

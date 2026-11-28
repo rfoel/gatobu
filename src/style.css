@@ -1,0 +1,471 @@
+/*
+ * Identidade do Gatobu: placa de rua esmaltada. Azul, branco e tinta; o vermelho só no carimbo do cupom.
+ */
+:root {
+  --ink: #1e1a1c;
+  --enamel: #1d4fa0;
+  --enamel-dark: #153d80;
+  --white: #ffffff;
+  --paper: #f6f4ee;
+  --muted: #6b6f78;
+  --stamp: #c8322a;
+  --receipt: #fbf8ef;
+  --sky: linear-gradient(#6fb9e0 0%, #a9d8ec 45%, #dcecec 70%);
+  --bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --font-body: 'Rubik', system-ui, -apple-system, sans-serif;
+  --font-sign: 'Bungee', 'Arial Black', sans-serif;
+  --font-receipt: 'Space Mono', ui-monospace, monospace;
+  /* placa: azul com filete branco por dentro e contorno de tinta */
+  --plate-edge: inset 0 0 0 3px var(--enamel), inset 0 0 0 5px var(--white), 0 0 0 2px var(--ink);
+  --drop: 0 4px 0 rgba(30, 26, 28, 0.28);
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  color: var(--ink);
+  font-family: var(--font-body);
+  background: var(--sky);
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+body { visibility: visible; }
+button { font-family: inherit; color: inherit; }
+[hidden] { display: none !important; }
+
+#stage { position: fixed; inset: 0; touch-action: none; }
+#stage canvas { display: block; }
+#paper {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: multiply;
+  opacity: 0.55;
+  z-index: 2;
+}
+
+/* ---------- placa ---------- */
+.placa {
+  background: var(--enamel);
+  color: var(--white);
+  border-radius: 8px;
+  box-shadow: var(--plate-edge), var(--drop);
+}
+
+.botao {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-radius: 8px;
+  background: var(--enamel);
+  color: var(--white);
+  font-family: var(--font-sign);
+  font-size: 24px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  padding: 13px 18px 12px;
+  cursor: pointer;
+  box-shadow: var(--plate-edge), var(--drop);
+  transition: transform 0.08s, box-shadow 0.08s;
+}
+.botao:hover { background: #2259b2; }
+.botao:active { transform: translateY(3px); box-shadow: var(--plate-edge), 0 1px 0 rgba(30, 26, 28, 0.28); }
+.link {
+  display: block;
+  margin: 10px auto 0;
+  border: 0;
+  background: none;
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 8px 10px;
+}
+.link:hover { color: var(--ink); }
+
+/* ---------- HUD ---------- */
+#hud {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top));
+  left: 12px;
+  right: 12px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: start;
+  z-index: 5;
+  pointer-events: none;
+}
+#hud > * { pointer-events: auto; }
+#hud .placa { height: 50px; display: flex; align-items: center; }
+.peixe { justify-self: start; gap: 8px; padding: 0 16px 0 12px; }
+.peixe svg { width: 30px; height: 18px; fill: var(--white); }
+.peixe b, .dist b { font-family: var(--font-sign); font-weight: 400; font-size: 24px; font-variant-numeric: tabular-nums; }
+.peixe.pop { animation: pop 0.25s var(--bounce); }
+@keyframes pop { 50% { transform: scale(1.1); } }
+.dist { gap: 4px; padding: 0 20px; min-width: 120px; justify-content: center; }
+.dist i { font-family: var(--font-sign); font-style: normal; font-size: 14px; opacity: 0.8; padding-top: 4px; }
+
+.hud-btns { justify-self: end; display: flex; gap: 8px; }
+.sinal {
+  width: 50px;
+  height: 50px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--enamel);
+  box-shadow: var(--plate-edge), var(--drop);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 0;
+  color: var(--white);
+}
+.sinal svg { width: 22px; height: 22px; fill: var(--white); }
+.sinal:active { transform: translateY(2px); }
+
+#magnet {
+  position: fixed;
+  top: calc(max(12px, env(safe-area-inset-top)) + 64px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  width: 120px;
+  padding: 7px 12px 9px;
+  font-family: var(--font-sign);
+  font-size: 12px;
+  text-transform: uppercase;
+  text-align: center;
+}
+#magnet i { display: block; height: 5px; background: rgba(255, 255, 255, 0.25); border-radius: 3px; margin-top: 4px; overflow: hidden; }
+#magnet b { display: block; height: 100%; background: var(--white); width: 100%; }
+
+#toast {
+  position: fixed;
+  left: 50%;
+  top: 32%;
+  transform: translate(-50%, -50%) scale(0.6);
+  z-index: 6;
+  font-family: var(--font-sign);
+  font-size: clamp(32px, 7vw, 60px);
+  text-transform: uppercase;
+  color: var(--white);
+  -webkit-text-stroke: 3px var(--ink);
+  paint-order: stroke fill;
+  text-shadow: 0 4px 0 var(--ink);
+  opacity: 0;
+  pointer-events: none;
+  white-space: nowrap;
+  transition: opacity 0.15s, transform 0.3s var(--bounce);
+}
+#toast.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+
+/* ---------- telas ---------- */
+.screen {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  padding: 16px;
+  padding-left: max(16px, 6vw);
+}
+#paused, #over { justify-content: center; padding-left: 16px; background: rgba(20, 30, 60, 0.25); }
+
+#menu { flex-direction: column; justify-content: center; align-items: flex-start; }
+@keyframes rise { from { transform: translateY(18px); opacity: 0; } }
+.voar {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-radius: 999px;
+  background: var(--white);
+  color: var(--ink);
+  font-family: 'Lilita One', var(--font-sign);
+  font-size: 26px;
+  padding: 11px 24px 13px;
+  cursor: pointer;
+  box-shadow: 0 0 0 3px var(--ink), 0 5px 0 3px var(--ink);
+  transition: transform 0.1s, box-shadow 0.1s;
+}
+.voar:hover { transform: translateY(-2px); box-shadow: 0 0 0 3px var(--ink), 0 7px 0 3px var(--ink); }
+.voar:active { transform: translateY(4px); box-shadow: 0 0 0 3px var(--ink), 0 1px 0 3px var(--ink); }
+.voar:disabled { opacity: 0.6; cursor: default; transform: none; }
+.secundario {
+  display: block;
+  width: 100%;
+  margin-top: 14px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--white);
+  font-family: 'Lilita One', var(--font-sign);
+  font-size: 20px;
+  padding: 9px 20px 10px;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.35);
+}
+.secundario:hover { background: rgba(255, 255, 255, 0.2); }
+
+/* menu: cupom de embarque (mesmo papel do cupom do fim) com o botão de voar embaixo */
+.entrada { width: min(300px, 100%); text-align: center; }
+.cupom-menu { animation: imprime 0.7s ease-out; }
+.cupom-menu .cupom-head { font-size: 11px; letter-spacing: 2px; opacity: 0.7; }
+.cupom-menu .logo {
+  margin: 4px 0 2px;
+  text-align: center;
+  font-family: 'Lilita One', var(--font-sign);
+  font-weight: 400;
+  font-size: 58px;
+  line-height: 1;
+  letter-spacing: 1px;
+  text-transform: none;
+  color: #2b2a2e;
+}
+.cupom-menu .keys .row span { letter-spacing: 3px; }
+.cupom-menu .keys .row b { font-weight: 700; }
+.cupom-menu .touch { display: none; text-align: center; line-height: 1.5; }
+@media (pointer: coarse) {
+  .cupom-menu .keys { display: none; }
+  .cupom-menu .touch { display: block; }
+}
+/* código de barras impresso */
+.barras {
+  height: 44px;
+  margin: 14px 6px 4px;
+  background: repeating-linear-gradient(90deg, #2b2a2e 0 2px, transparent 2px 4px, #2b2a2e 4px 5px, transparent 5px 8px, #2b2a2e 8px 11px, transparent 11px 12px, #2b2a2e 12px 13px, transparent 13px 17px);
+  opacity: 0.85;
+}
+.entrada .botao { margin-top: 2px; }
+
+/* conta: no canto de cima do menu */
+.conta {
+  position: absolute;
+  top: max(16px, env(safe-area-inset-top));
+  right: 16px;
+  border: 0;
+  border-radius: 999px;
+  padding: 9px 18px 10px;
+  background: rgba(22, 26, 40, 0.62);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  color: var(--white);
+  font-family: 'Lilita One', var(--font-sign);
+  font-size: 17px;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.2);
+}
+.conta.logado::before { content: '●'; color: #7ee08a; margin-right: 8px; font-size: 12px; vertical-align: 2px; }
+
+/* janelas (entrar, ranking, conta): o mesmo papel de cupom, com borda serrilhada embaixo */
+dialog.papel {
+  width: min(340px, calc(100vw - 32px));
+  max-height: calc(100dvh - 48px);
+  padding: 22px 22px 26px;
+  border: 0;
+  overflow: auto;
+  background: var(--receipt);
+  color: #2b2a2e;
+  font-family: var(--font-receipt);
+  font-size: 13px;
+  text-transform: uppercase;
+  text-align: left;
+  -webkit-mask: linear-gradient(#000 0 0) top / 100% calc(100% - 7px) no-repeat, conic-gradient(from -45deg at bottom, #0000, #000 1deg 90deg, #0000 91deg) bottom / 14px 7px repeat-x;
+  mask: linear-gradient(#000 0 0) top / 100% calc(100% - 7px) no-repeat, conic-gradient(from -45deg at bottom, #0000, #000 1deg 90deg, #0000 91deg) bottom / 14px 7px repeat-x;
+}
+dialog[open] { animation: imprime 0.45s ease-out; }
+dialog::backdrop { background: rgba(10, 16, 40, 0.4); }
+dialog.papel p { margin: 0; }
+dialog .cupom-head { text-align: center; font-size: 10px; letter-spacing: 2px; opacity: 0.6; }
+dialog h2 {
+  margin: 2px 0 0;
+  text-align: center;
+  font-family: 'Lilita One', var(--font-sign);
+  font-weight: 400;
+  font-size: 38px;
+  line-height: 1.1;
+  text-transform: none;
+  color: #2b2a2e;
+}
+dialog .cupom-line { overflow: hidden; white-space: nowrap; opacity: 0.4; margin: 8px 0 !important; }
+dialog .cupom-foot { text-align: center; font-size: 10px; opacity: 0.5; margin-top: 14px !important; }
+dialog .texto { text-transform: none; font-size: 13px; line-height: 1.5; margin-bottom: 14px !important; }
+dialog .sub { text-align: center; text-transform: none; font-size: 11px; opacity: 0.6; }
+.fechar {
+  position: absolute;
+  /* acima do cabeçalho (que tem opacidade e por isso fica por cima na ordem de pintura) */
+  z-index: 2;
+  top: 8px;
+  right: 8px;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  background: none;
+  color: #2b2a2e;
+  font-family: var(--font-receipt);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.6;
+}
+.fechar:hover { opacity: 1; }
+/* campo de preencher à mão, como numa comanda */
+.campo { display: block; margin-bottom: 16px; }
+.campo span { display: block; font-size: 10px; letter-spacing: 1px; opacity: 0.6; margin-bottom: 4px; }
+.campo input {
+  display: block;
+  width: 100%;
+  padding: 8px 2px 6px;
+  border: 0;
+  border-bottom: 2px dashed rgba(43, 42, 46, 0.5);
+  border-radius: 0;
+  background: none;
+  color: #2b2a2e;
+  font-family: var(--font-receipt);
+  font-size: 17px;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.campo input:focus { border-bottom-color: var(--enamel); border-bottom-style: solid; }
+.campo input::placeholder { color: rgba(43, 42, 46, 0.3); }
+.campo input[name='code'] { font-size: 30px; letter-spacing: 12px; text-align: center; }
+dialog .botao { font-size: 20px; padding: 11px 16px 10px; }
+dialog .botao:disabled { opacity: 0.6; cursor: default; }
+dialog .link {
+  display: block;
+  margin: 12px auto 0;
+  border: 0;
+  background: none;
+  font-family: var(--font-receipt);
+  font-size: 12px;
+  text-transform: uppercase;
+  color: #2b2a2e;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  padding: 6px;
+}
+dialog .link:hover { color: var(--enamel); }
+.erro { margin: 12px 0 0 !important; text-align: center; color: var(--stamp); text-transform: none; font-weight: 700; }
+
+.abas { display: flex; justify-content: center; gap: 6px; margin: 10px 0 0; }
+.abas button {
+  border: 0;
+  border-radius: 4px;
+  padding: 5px 14px 4px;
+  background: none;
+  color: #2b2a2e;
+  font-family: var(--font-receipt);
+  font-size: 12px;
+  text-transform: uppercase;
+  cursor: pointer;
+  opacity: 0.55;
+  box-shadow: inset 0 0 0 1.5px transparent;
+}
+.abas button[aria-selected='true'] { opacity: 1; box-shadow: inset 0 0 0 1.5px #2b2a2e; }
+.cabecalho, .lista li { display: grid; grid-template-columns: 28px auto 1fr auto; gap: 6px; align-items: baseline; }
+.cabecalho { font-size: 10px; opacity: 0.55; letter-spacing: 1px; }
+.cabecalho span:nth-child(3) { grid-column: 4; }
+.lista { list-style: none; margin: 4px 0 0; padding: 0; max-height: min(46vh, 380px); overflow: auto; }
+.lista li { padding: 4px 0; }
+.lista .pos { opacity: 0.6; }
+.lista .nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 170px; }
+/* pontinhos ligando o nome aos metros */
+.lista .pontos { border-bottom: 2px dotted rgba(43, 42, 46, 0.3); transform: translateY(-4px); }
+.lista .dist { font-variant-numeric: tabular-nums; }
+.lista li.me { font-weight: 700; background: rgba(29, 79, 160, 0.08); box-shadow: -6px 0 0 rgba(29, 79, 160, 0.08), 6px 0 0 rgba(29, 79, 160, 0.08); }
+.lista li.me .nome::after { content: ' ◀'; color: var(--enamel); }
+.lista li.vazio { display: block; text-align: center; text-transform: none; opacity: 0.6; padding: 18px 6px; }
+.eu { display: flex; justify-content: space-between; }
+
+/* pausa: placa pendurada num barbante */
+/* título impresso grande no cupom (pausa) */
+.cupom-titulo {
+  margin: 2px 0 0;
+  text-align: center;
+  font-family: 'Lilita One', var(--font-sign);
+  font-weight: 400;
+  font-size: 44px;
+  line-height: 1.1;
+  text-transform: none;
+  color: #2b2a2e;
+}
+
+/* fim: cupom do mercadinho com carimbo */
+.fim { width: min(300px, 100%); text-align: center; }
+.cupom {
+  position: relative;
+  margin: 0 auto 20px;
+  padding: 20px 18px 24px;
+  background: var(--receipt);
+  font-family: var(--font-receipt);
+  font-size: 13px;
+  text-transform: uppercase;
+  color: #2b2a2e;
+  text-align: left;
+  filter: drop-shadow(0 4px 0 rgba(30, 26, 28, 0.28));
+  -webkit-mask: linear-gradient(#000 0 0) top / 100% calc(100% - 7px) no-repeat, conic-gradient(from -45deg at bottom, #0000, #000 1deg 90deg, #0000 91deg) bottom / 14px 7px repeat-x;
+  mask: linear-gradient(#000 0 0) top / 100% calc(100% - 7px) no-repeat, conic-gradient(from -45deg at bottom, #0000, #000 1deg 90deg, #0000 91deg) bottom / 14px 7px repeat-x;
+  animation: imprime 0.6s ease-out;
+}
+@keyframes imprime { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
+.cupom p { margin: 0; }
+.cupom-head { text-align: center; font-size: 14px; line-height: 1.35; }
+.cupom-head small { font-size: 10px; opacity: 0.6; }
+.cupom-date { text-align: center; font-size: 10px; opacity: 0.6; margin-top: 4px !important; }
+.cupom-line { overflow: hidden; white-space: nowrap; opacity: 0.4; margin: 6px 0 !important; }
+.row { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; }
+.row.total { font-size: 16px; }
+.novo { text-align: center; margin-top: 8px !important; }
+.cupom-foot { text-align: center; font-size: 10px; opacity: 0.5; margin-top: 12px !important; }
+.carimbo {
+  position: absolute;
+  right: 10px;
+  top: 52px;
+  padding: 3px 10px 1px;
+  font-family: var(--font-sign);
+  font-size: 24px;
+  text-transform: uppercase;
+  color: var(--stamp);
+  border: 3px solid var(--stamp);
+  border-radius: 6px;
+  opacity: 0.85;
+  transform: rotate(-12deg);
+  mix-blend-mode: multiply;
+  animation: carimba 0.3s 0.45s var(--bounce) backwards;
+  pointer-events: none;
+}
+@keyframes carimba { from { transform: rotate(-12deg) scale(2.2); opacity: 0; } }
+
+/* celular em pé: menu embaixo, o urubu aparece em cima */
+@media (max-aspect-ratio: 9/10) {
+  #menu { justify-content: flex-end; align-items: center; padding-left: 16px; padding-bottom: calc(max(16px, env(safe-area-inset-bottom)) + 36px); }
+  .cupom-menu { padding-top: 16px; padding-bottom: 20px; }
+  .cupom-menu .logo { font-size: 50px; }
+  .barras { height: 30px; margin-top: 10px; }
+  #hud .placa, .sinal { height: 42px; }
+  .sinal { width: 42px; }
+  .peixe b, .dist b { font-size: 20px; }
+  .dist { min-width: 96px; padding: 0 14px; }
+  #magnet { top: calc(max(12px, env(safe-area-inset-top)) + 54px); }
+}
+
+/* links das telas de pausa e de fim: ficam em cima da cena, então viram pílulas de vidro escuro (legíveis em
+   qualquer fundo) */
+.fim .link, .entrada .link {
+  width: 100%;
+  margin-top: 12px;
+  padding: 10px 18px 11px;
+  border-radius: 999px;
+  background: rgba(22, 26, 40, 0.62);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.2);
+  color: var(--white);
+  font-family: 'Lilita One', var(--font-sign);
+  font-weight: 400;
+  font-size: 18px;
+}
+.fim .link:hover, .entrada .link:hover { color: var(--white); background: rgba(22, 26, 40, 0.75); }

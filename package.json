@@ -1,0 +1,40 @@
+{
+  "name": "gatobu",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "DEV_LOGIN_CODES=1 tsx watch server/index.ts & vite",
+    "dev:client": "vite",
+    "server": "DEV_LOGIN_CODES=1 tsx watch server/index.ts",
+    "build": "tsc -p . && tsc -p server && vite build",
+    "build:web": "vite build",
+    "preview": "vite preview",
+    "deploy": "sst deploy --stage production",
+    "emails": "email dev --dir server/emails --port 3001"
+  },
+  "packageManager": "pnpm@11.24.0",
+  "devDependencies": {
+    "@semantic-release/git": "^11.0.1",
+    "@types/aws-lambda": "^8.10.164",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.187.0",
+    "semantic-release": "^26.0.1",
+    "sst": "^4.17.2",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.8"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.1178.0",
+    "@aws-sdk/client-sesv2": "^3.1178.0",
+    "@aws-sdk/lib-dynamodb": "^3.1178.0",
+    "@react-email/render": "^2.3.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-email": "6.11.16",
+    "three": "^0.187.0",
+    "tsx": "^4.23.15"
+  }
+}
