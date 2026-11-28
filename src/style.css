@@ -182,7 +182,7 @@ button { font-family: inherit; color: inherit; }
   border-radius: 999px;
   background: var(--white);
   color: var(--ink);
-  font-family: 'Lilita One', var(--font-sign);
+  font-family: 'Luckiest Guy', var(--font-sign);
   font-size: 26px;
   padding: 11px 24px 13px;
   cursor: pointer;
@@ -200,7 +200,7 @@ button { font-family: inherit; color: inherit; }
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.12);
   color: var(--white);
-  font-family: 'Lilita One', var(--font-sign);
+  font-family: 'Luckiest Guy', var(--font-sign);
   font-size: 20px;
   padding: 9px 20px 10px;
   cursor: pointer;
@@ -215,7 +215,7 @@ button { font-family: inherit; color: inherit; }
 .cupom-menu .logo {
   margin: 4px 0 2px;
   text-align: center;
-  font-family: 'Lilita One', var(--font-sign);
+  font-family: 'Luckiest Guy', var(--font-sign);
   font-weight: 400;
   font-size: 58px;
   line-height: 1;
@@ -251,7 +251,7 @@ button { font-family: inherit; color: inherit; }
   -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);
   color: var(--white);
-  font-family: 'Lilita One', var(--font-sign);
+  font-family: 'Luckiest Guy', var(--font-sign);
   font-size: 17px;
   cursor: pointer;
   box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.2);
@@ -281,7 +281,7 @@ dialog .cupom-head { text-align: center; font-size: 10px; letter-spacing: 2px; o
 dialog h2 {
   margin: 2px 0 0;
   text-align: center;
-  font-family: 'Lilita One', var(--font-sign);
+  font-family: 'Luckiest Guy', var(--font-sign);
   font-weight: 400;
   font-size: 38px;
   line-height: 1.1;
@@ -385,7 +385,7 @@ dialog .link:hover { color: var(--enamel); }
 .cupom-titulo {
   margin: 2px 0 0;
   text-align: center;
-  font-family: 'Lilita One', var(--font-sign);
+  font-family: 'Luckiest Guy', var(--font-sign);
   font-weight: 400;
   font-size: 44px;
   line-height: 1.1;
@@ -464,7 +464,7 @@ dialog .link:hover { color: var(--enamel); }
   backdrop-filter: blur(14px);
   box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.2);
   color: var(--white);
-  font-family: 'Lilita One', var(--font-sign);
+  font-family: 'Luckiest Guy', var(--font-sign);
   font-weight: 400;
   font-size: 18px;
 }

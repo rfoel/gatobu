@@ -101,8 +101,11 @@ Ao lançar, ele sobe o `package.json`, cria a tag `v0.x.y` e o Release no GitHub
   (produção), email de login (`email.ts`), servidor local (`index.ts`) e Lambda (`lambda.ts`).
 - `public/` — favicon e ícones (`apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, tirados do `favicon.svg`),
   `site.webmanifest`, `robots.txt`, `sitemap.xml` e `og.jpg`, a prévia ao compartilhar (1200×630, abaixo de 300 KB
-  para o WhatsApp mostrar). A prévia é um print da cena do menu com a câmera mais perto do urubu e o logo por cima;
-  mudou o gato ou o urubu, vale tirar outra. As metatags (Open Graph, Twitter, JSON-LD) ficam no `index.html`.
+  para o WhatsApp mostrar). A prévia é um cupom do Mercadinho do Urubu (as classes `.cupom` do jogo) sobre um print
+  da cena do menu, com a câmera mais perto do urubu; mudou o gato ou o urubu, vale tirar outra. As metatags (Open
+  Graph, Twitter, JSON-LD) ficam no `index.html`.
+- Fontes: Luckiest Guy no logo, nos botões e nos títulos; Space Mono no papel dos cupons. O logo do email
+  (`public/email/logo.png`) é o nome em Luckiest Guy em PNG, porque cliente de email não carrega fonte da web.
 
 ### Desempenho
 
