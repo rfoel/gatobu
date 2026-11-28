@@ -24,6 +24,14 @@ export interface HttpOut {
   body: string;
 }
 
+/** O site (gatobu.com) chama a API em outro domínio (api.gatobu.com): precisa de CORS. */
+const CORS = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-methods': 'GET, POST, OPTIONS',
+  'access-control-allow-headers': 'authorization, content-type',
+  'access-control-max-age': '86400',
+};
+
 const json = (status: number, data: unknown): HttpOut => ({
   status,
   headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
@@ -35,6 +43,8 @@ const fail = (error: string) => json(STATUS[error] ?? 400, { error });
 
 export function createApi(app: App) {
   async function http(req: HttpIn): Promise<HttpOut> {
+    // preflight do navegador: a rota $default do API Gateway manda o OPTIONS para cá também, e ele precisa de 2xx
+    if (req.method === 'OPTIONS') return { status: 204, headers: CORS, body: '' };
     let body: Record<string, unknown> = {};
     if (req.body) {
       try {
