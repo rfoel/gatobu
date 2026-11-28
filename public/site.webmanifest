@@ -1,0 +1,16 @@
+{
+  "name": "Gatobu",
+  "short_name": "Gatobu",
+  "description": "Jogo de corrida sem fim grátis no navegador: um gato montado num urubu voando pelo bairro.",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#bfe3f0",
+  "theme_color": "#1d4fa0",
+  "lang": "pt-BR",
+  "icons": [
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

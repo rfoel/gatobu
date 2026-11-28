@@ -99,6 +99,10 @@ Ao lançar, ele sobe o `package.json`, cria a tag `v0.x.y` e o Release no GitHub
 - `src/account.ts`, `src/net.ts` — janelas de entrar, ranking e conta; conversa com a API.
 - `server/` — API (`api.ts`), contas, corridas e ranking (`app.ts`), armazenamento em memória (dev) ou DynamoDB
   (produção), email de login (`email.ts`), servidor local (`index.ts`) e Lambda (`lambda.ts`).
+- `public/` — favicon e ícones (`apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, tirados do `favicon.svg`),
+  `site.webmanifest`, `robots.txt`, `sitemap.xml` e `og.jpg`, a prévia ao compartilhar (1200×630, abaixo de 300 KB
+  para o WhatsApp mostrar). A prévia é um print da cena do menu com a câmera mais perto do urubu e o logo por cima;
+  mudou o gato ou o urubu, vale tirar outra. As metatags (Open Graph, Twitter, JSON-LD) ficam no `index.html`.
 
 ### Desempenho
 
