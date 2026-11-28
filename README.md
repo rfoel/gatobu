@@ -86,6 +86,8 @@ Ao lançar, ele sobe o `package.json`, cria a tag `v0.x.y` e o Release no GitHub
 - `src/game.ts` — o jogo: o urubu fica parado em z = 0 e o bairro (grupo `world`) anda para +z. Gera prédios,
   postes e calçada dos dois lados, as fileiras de obstáculos (nunca fecha as três faixas), os peixinhos, colisão e câmera.
 - `src/rider.ts` — o gato e o urubu, com as asas, o rabo e o lenço animados.
+- `src/shapes.ts` — as formas com que os dois são modelados (as mesmas dos personagens da Retrucada): seção que
+  anda por um caminho mudando de tamanho, membro dobrado com a quina redonda e superfície dada por função.
 - `src/props.ts` — tudo o que aparece na rua: prédios, poste e fiação, árvore, orelhão, mesa de bar, lixeira,
   bandeirinhas, os obstáculos, peixinho, lata, nuvem, pipa e morro. No fim, `pooled`: protótipos prontos que são clonados.
 - `src/textures.ts` — texturas desenhadas em canvas: asfalto, calçada, fachadas (porta de aço, letreiro, janela com
