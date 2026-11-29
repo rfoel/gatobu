@@ -66,6 +66,13 @@
       <div id="shield" class="placa" hidden><span>Capacete</span></div>
     </div>
     <div id="toast" aria-live="polite"></div>
+    <!-- botões na tela (ajuste): para quem prefere apertar a arrastar -->
+    <div id="pad" hidden>
+      <button data-cmd="l" aria-label="Faixa da esquerda">←</button>
+      <button data-cmd="u" aria-label="Subir">↑</button>
+      <button data-cmd="d" aria-label="Rasante">↓</button>
+      <button data-cmd="r" aria-label="Faixa da direita">→</button>
+    </div>
     <!-- tutorial da primeira corrida: o gesto que passa pela fileira que vem chegando -->
     <div id="hint" aria-live="polite" hidden><span class="seta" id="hint-arrow"></span><b id="hint-text"></b></div>
 
@@ -78,6 +85,10 @@
           <p class="cupom-head">Cupom de embarque</p>
           <h1 class="logo">Gatobu</h1>
           <p class="cupom-date" id="menu-date"></p>
+          <div class="abas fases" role="tablist" aria-label="Fase">
+            <button role="tab" data-fase="bairro" aria-selected="true">Bairro</button>
+            <button role="tab" data-fase="praia" aria-selected="false">Praia</button>
+          </div>
           <p class="cupom-line">--------------------------------</p>
           <div id="best-line">
             <p class="row"><span>Recorde</span><b><span id="best">0</span> m</b></p>
@@ -95,7 +106,13 @@
         </div>
         <button class="botao" id="play">Voar</button>
         <button class="link" id="daily-btn">Desafio do dia <small id="daily-best"></small></button>
-        <button class="link" id="ranking-btn" hidden>Ranking</button>
+        <button class="link capacete" data-helmet aria-pressed="false" hidden></button>
+        <div class="mini">
+          <button id="missions-btn">Missões</button>
+          <button id="shop-btn">Lojinha</button>
+          <button id="ranking-btn" hidden>Ranking</button>
+          <button id="settings-btn">Ajustes</button>
+        </div>
       </div>
     </section>
 
@@ -152,6 +169,50 @@
       <p class="cupom-foot">atualizado agora</p>
     </dialog>
 
+    <!-- missões do dia -->
+    <dialog id="dlg-missoes" class="papel">
+      <button class="fechar" data-close aria-label="Fechar">×</button>
+      <p class="cupom-head">Mercadinho do Urubu</p>
+      <h2>Missões</h2>
+      <p class="sub">três por dia, as mesmas para todo mundo</p>
+      <p class="cupom-line">--------------------------------</p>
+      <ul class="missoes" id="missoes-list"></ul>
+      <p class="cupom-line">--------------------------------</p>
+      <p class="texto" id="missoes-streak"></p>
+      <button class="link" id="missoes-login" hidden>Entrar para ganhar os peixinhos</button>
+      <p class="cupom-foot">renova à meia-noite</p>
+    </dialog>
+
+    <!-- lojinha: enfeites com peixinhos -->
+    <dialog id="dlg-loja" class="papel">
+      <button class="fechar" data-close aria-label="Fechar">×</button>
+      <p class="cupom-head">Lojinha do Urubu</p>
+      <h2>Lojinha</h2>
+      <p class="row carteira"><span>Seus peixinhos</span><b id="loja-wallet">0</b></p>
+      <ul class="loja capacete-loja">
+        <li><span class="amostra capacete"></span><span class="nome">Capacete<small>aguenta uma batida · <span id="loja-capacetes"></span></small></span><span id="loja-capacete-acao"></span></li>
+      </ul>
+      <div class="abas" role="tablist" id="loja-abas"></div>
+      <p class="cupom-line">--------------------------------</p>
+      <ul class="loja" id="loja-list"></ul>
+      <p class="erro" id="loja-erro" hidden></p>
+      <button class="link" id="loja-login" hidden>Entrar para comprar</button>
+      <p class="cupom-foot">peixinho pego é peixinho guardado</p>
+    </dialog>
+
+    <!-- ajustes -->
+    <dialog id="dlg-ajustes" class="papel">
+      <button class="fechar" data-close aria-label="Fechar">×</button>
+      <p class="cupom-head">Gatobu</p>
+      <h2>Ajustes</h2>
+      <p class="cupom-line">--------------------------------</p>
+      <label class="opcao"><input type="checkbox" name="pad" /><span>Botões na tela<small>← ↑ ↓ → embaixo, além de arrastar</small></span></label>
+      <label class="opcao"><input type="checkbox" name="calm" /><span>Menos movimento<small>sem tremer a tela nem piscar</small></span></label>
+      <label class="opcao"><input type="checkbox" name="clock" /><span>Céu conforme a hora<small>entardecer e noite no horário de Brasília</small></span></label>
+      <label class="opcao"><input type="checkbox" name="rain" /><span>Chuva de vez em quando</span></label>
+      <p class="cupom-foot">vale para este aparelho</p>
+    </dialog>
+
     <!-- conta -->
     <dialog id="dlg-conta" class="papel">
       <button class="fechar" data-close aria-label="Fechar">×</button>
@@ -163,6 +224,7 @@
       <p class="row"><span>Corridas</span><b id="conta-runs">0</b></p>
       <p class="row"><span>Peixinhos</span><b id="conta-fish">0</b></p>
       <p class="row"><span>Voados</span><b><span id="conta-meters">0</span> km</b></p>
+      <p class="row"><span>Para gastar</span><b id="conta-wallet">0</b></p>
       <p class="cupom-line">--------------------------------</p>
       <button class="link" id="logout">Sair da conta</button>
     </dialog>
@@ -201,10 +263,12 @@
           <p class="row" id="over-rank-all" hidden><span>Ranking geral</span><b></b></p>
           <p class="row" id="over-rank-seed" hidden><span>Ranking do desafio</span><b></b></p>
           <p class="novo" id="over-rank-note" hidden></p>
+          <div id="over-missions" hidden></div>
           <p class="cupom-foot">obrigado, volte sempre</p>
           <div class="carimbo" id="over-title">Bateu!</div>
         </div>
         <button class="botao" id="again">De novo</button>
+        <button class="link capacete" data-helmet aria-pressed="false" hidden></button>
         <button class="link" id="share">Compartilhar</button>
         <button class="link" id="over-login" hidden>Entrar para salvar no ranking</button>
         <button class="link" id="menu-btn">Menu</button>

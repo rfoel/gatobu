@@ -2,6 +2,7 @@
 // (kombi, ônibus, barraca de feira, carrinho de pipoca, caçamba, varal e faixa), mais os peixinhos e a lata.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { DIMS, type Kind } from './rules';
 import { bake, cel, col, keyed, merge, mesh, outlineAll, outlineMat, part, proto, texMat } from './toon';
 import { banner, busSign, canLabel, facade, type FacadeSpec, FLOOR_H, sheet, SHOPS, stripes, WALLS, wallAd } from './textures';
 
@@ -336,7 +337,7 @@ export function flags(width: number): THREE.Object3D {
 
 // ---------- obstáculos ----------
 
-export type ObstacleKind = 'kombi' | 'onibus' | 'barraca' | 'carrinho' | 'cacamba' | 'varal' | 'faixa';
+export type ObstacleKind = Kind;
 
 export interface ObstacleModel {
   obj: THREE.Object3D;
@@ -612,8 +613,158 @@ export function faixa(): ObstacleModel {
   return { obj: finish(g, OUT_THIN), kind: 'faixa', yMin: 1.75, yMax: 4.4, len: 0.4 };
 }
 
+/** Pessoa sentada pilotando (moto, bicicleta), olhando para +z: tronco, cabeça com capacete, braços no guidão. */
+function pilot(g: THREE.Group, seatY: number, seatZ: number, shirt: number, helmetColor: number, lean = 0.35) {
+  const body = new THREE.Group();
+  body.position.set(0, seatY, seatZ);
+  body.rotation.x = lean;
+  const torso = mesh(rbox(0.42, 0.55, 0.26, 0.1), col(shirt));
+  torso.position.y = 0.3;
+  body.add(torso);
+  const head = mesh(ball(0.15, 12), col(0x8d5a3b));
+  head.position.y = 0.72;
+  body.add(head);
+  const helmet = mesh(ball(0.18, 12), col(helmetColor));
+  helmet.position.set(0, 0.76, -0.02);
+  helmet.scale.set(1, 0.9, 1.05);
+  body.add(helmet);
+  const visor = mesh(box(0.26, 0.09, 0.04), col(0x2a3540));
+  visor.position.set(0, 0.74, 0.16);
+  visor.userData.noOutline = true;
+  body.add(visor);
+  for (const s of [-1, 1]) {
+    const arm = mesh(cyl(0.05, 0.05, 0.5, 6), col(shirt));
+    arm.position.set(s * 0.22, 0.38, 0.22);
+    arm.rotation.x = Math.PI / 2 - 0.5;
+    body.add(arm);
+    const leg = mesh(cyl(0.06, 0.06, 0.55, 6), col(0x3a4a66));
+    leg.position.set(s * 0.17, -0.05, 0.18);
+    leg.rotation.x = Math.PI / 2 - 0.3;
+    body.add(leg);
+  }
+  g.add(body);
+}
+
+function wheel(g: THREE.Group, r: number, z: number, thick = 0.08) {
+  const w = mesh(cached(`tire${r}|${thick}`, () => new THREE.TorusGeometry(r, thick, 8, 18)), col(0x2a2a2e));
+  w.rotation.y = Math.PI / 2;
+  w.position.set(0, r + thick, z);
+  g.add(w);
+}
+
+/** Moto de entregador com o baú atrás. */
+export function moto(): ObstacleModel {
+  const g = new THREE.Group();
+  wheel(g, 0.3, 0.68, 0.09);
+  wheel(g, 0.3, -0.68, 0.09);
+  const color = pick([0xc94f3d, 0x2f6db5, 0x2a2a2e, 0xe0782a]);
+  const tank = mesh(rbox(0.36, 0.3, 0.8, 0.1), col(color));
+  tank.position.set(0, 0.78, 0.15);
+  g.add(tank);
+  const seat = mesh(rbox(0.32, 0.12, 0.6, 0.05), col(0x2a2a2e));
+  seat.position.set(0, 0.95, -0.3);
+  g.add(seat);
+  const fork = mesh(cyl(0.04, 0.04, 0.8, 6), col(0x9a9aa0));
+  fork.position.set(0, 0.7, 0.6);
+  fork.rotation.x = -0.35;
+  g.add(fork);
+  const bar = mesh(cyl(0.03, 0.03, 0.7, 6), col(0x2a2a2e));
+  bar.rotation.z = Math.PI / 2;
+  bar.position.set(0, 1.1, 0.5);
+  g.add(bar);
+  const hl = mesh(cyl(0.1, 0.1, 0.06, 10), HEADLIGHT());
+  hl.rotation.x = Math.PI / 2;
+  hl.position.set(0, 0.98, 0.74);
+  g.add(hl);
+  const bau = mesh(rbox(0.5, 0.45, 0.5, 0.05), col(pick([0xd94b3b, 0xf2c14e, 0xe0782a])));
+  bau.position.set(0, 1.28, -0.72);
+  g.add(bau);
+  pilot(g, 0.98, -0.25, pick([0xf2c14e, 0x2f7a5f, 0xc94f3d]), pick([0xffffff, 0x2a2a2e, 0xd94b3b]));
+  return { obj: finish(g, OUT_THIN), kind: 'moto', ...DIMS.moto };
+}
+
+/** Bicicleta (de cesto ou de corrida), vindo devagar. */
+export function bicicleta(): ObstacleModel {
+  const g = new THREE.Group();
+  wheel(g, 0.33, 0.55, 0.035);
+  wheel(g, 0.33, -0.55, 0.035);
+  const frameCol = col(pick([0x2f6db5, 0x6aa84f, 0xd94b3b, 0xf2c14e]));
+  const frame = cached('bikeframe', () =>
+    merge([
+      part(cyl(0.03, 0.03, 0.75, 6), 0, 0.62, 0.05, Math.PI / 2 - 0.1),
+      part(cyl(0.03, 0.03, 0.6, 6), 0, 0.55, -0.3, 0.6),
+      part(cyl(0.03, 0.03, 0.55, 6), 0, 0.6, 0.45, -0.3),
+    ]),
+  );
+  g.add(mesh(frame, frameCol));
+  const basket = mesh(box(0.34, 0.22, 0.28), col(0xc9a27a));
+  basket.position.set(0, 0.95, 0.62);
+  g.add(basket);
+  pilot(g, 0.82, -0.25, pick([0xffffff, 0xee8a98, 0x6aa84f, 0x8e3b6b]), pick([0x2f6db5, 0xf2c14e, 0xffffff]), 0.25);
+  return { obj: finish(g, OUT_THIN), kind: 'bicicleta', ...DIMS.bicicleta };
+}
+
+/** Carro de som: carro baixo com as cornetas no teto (anunciando a pamonha, o show, a promoção). */
+export function carrosom(): ObstacleModel {
+  const g = new THREE.Group();
+  const color = pick([0xe8e4dc, 0x9a948c, 0xc94f3d, 0x2f6db5]);
+  const low = mesh(rbox(1.7, 0.75, 3.9, 0.18), col(color));
+  low.position.y = 0.68;
+  g.add(low);
+  const cab = mesh(rbox(1.5, 0.6, 2.1, 0.2), col(color));
+  cab.position.set(0, 1.3, -0.2);
+  g.add(cab);
+  const glass = col(0x3d5566);
+  const ws = mesh(box(1.3, 0.42, 0.04), glass);
+  ws.position.set(0, 1.32, 0.86);
+  ws.rotation.x = -0.35;
+  ws.userData.noOutline = true;
+  g.add(ws);
+  for (const s of [-1, 1]) {
+    const win = mesh(box(0.04, 0.4, 1.7), glass);
+    win.position.set(s * 0.76, 1.33, -0.2);
+    win.userData.noOutline = true;
+    g.add(win);
+    const hl = mesh(cyl(0.12, 0.12, 0.06, 12), HEADLIGHT());
+    hl.rotation.x = Math.PI / 2;
+    hl.position.set(s * 0.58, 0.75, 1.96);
+    g.add(hl);
+  }
+  // rack e as cornetas, uma para cada lado
+  const rack = mesh(box(1.2, 0.08, 1.2), col(0x4a4a50));
+  rack.position.set(0, 1.66, -0.2);
+  g.add(rack);
+  const horn = cached('horn', () => {
+    const c = new THREE.CylinderGeometry(0.34, 0.08, 0.7, 12, 1, true);
+    c.rotateX(Math.PI / 2);
+    return c;
+  });
+  for (const [x, ry] of [
+    [-0.32, 0.5],
+    [0.32, -0.5],
+  ]) {
+    const h = mesh(horn, col(0xd9d4cc));
+    h.position.set(x, 2.05, -0.2);
+    h.rotation.y = Math.PI + ry;
+    h.material = col(0xd9d4cc);
+    g.add(h);
+    const back = mesh(cyl(0.12, 0.12, 0.2, 10), col(0x4a4a50));
+    back.rotation.x = Math.PI / 2;
+    back.position.set(x * 0.6, 2.05, -0.2);
+    g.add(back);
+  }
+  wheels(g, 0.78, [-1.2, 1.2], 0.3);
+  return { obj: finish(g, OUT_THIN), kind: 'carrosom', ...DIMS.carrosom };
+}
+
 export function obstacle(kind: ObstacleKind): ObstacleModel {
   switch (kind) {
+    case 'moto':
+      return moto();
+    case 'bicicleta':
+      return bicicleta();
+    case 'carrosom':
+      return carrosom();
     case 'kombi':
       return kombi();
     case 'onibus':
@@ -810,9 +961,13 @@ export const pooled = {
   can: () => proto('can', 1, sardineCan),
   helmet: () => proto('helmet', 1, helmet),
   obstacle(kind: ObstacleKind): ObstacleModel {
-    const variety = { kombi: 6, onibus: 4, barraca: 5, carrinho: 2, cacamba: 3, varal: 6, faixa: 6 }[kind];
-    const o = proto(kind, variety, () => {
-      const m = obstacle(kind);
+    const variety = { kombi: 6, onibus: 4, barraca: 5, carrinho: 2, cacamba: 3, varal: 6, faixa: 6, moto: 4, bicicleta: 4, carrosom: 3 }[kind];
+    return pooled.obstacleFrom(kind, variety, () => obstacle(kind));
+  },
+  /** Obstáculo de um modelo qualquer (os temas trocam a cara de alguns), com `variety` versões no pool. */
+  obstacleFrom(key: string, variety: number, make: () => ObstacleModel): ObstacleModel {
+    const o = proto(key, variety, () => {
+      const m = make();
       m.obj.userData.model = { kind: m.kind, yMin: m.yMin, yMax: m.yMax, len: m.len };
       return m.obj;
     });
@@ -821,3 +976,6 @@ export const pooled = {
     return { ...(o.userData.model as Omit<ObstacleModel, 'obj'>), obj: o, sway: sway.length ? sway : undefined };
   },
 };
+
+/** Peças para montar objetos em outros arquivos (os temas, como a praia em src/beach.ts). */
+export const kit = { finish, cached, box, rbox, cyl, ball, posts, OUT, OUT_THIN, rnd, pick };

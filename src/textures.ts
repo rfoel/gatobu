@@ -6,14 +6,14 @@ export const INK = '#3a2a30';
 export const FONT_SIGN = '"Young Serif", Georgia, serif';
 export const FONT_BOLD = '"Barlow Condensed", "Arial Narrow", sans-serif';
 
-function canvas(w: number, h = w): [HTMLCanvasElement, CanvasRenderingContext2D] {
+export function canvas(w: number, h = w): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement('canvas');
   c.width = Math.ceil(w);
   c.height = Math.ceil(h);
   return [c, c.getContext('2d')!];
 }
 
-function tex(c: HTMLCanvasElement, wrap = false): THREE.CanvasTexture {
+export function tex(c: HTMLCanvasElement, wrap = false): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
@@ -61,23 +61,6 @@ function fitText(ctx: CanvasRenderingContext2D, text: string, cx: number, cy: nu
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(text, cx, cy);
-}
-
-/** Papel de aquarela para cobrir a tela inteira (aplicado em "multiply" por cima de tudo). */
-export function paperDataURL(): string {
-  const S = 512;
-  const [c, ctx] = canvas(S);
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, S, S);
-  // manchas repetidas nas bordas para a textura emendar sem costura
-  for (let i = 0; i < 30; i++) {
-    const x = Math.random() * S,
-      y = Math.random() * S,
-      r = 60 + Math.random() * 140;
-    for (const dx of [-S, 0, S]) for (const dy of [-S, 0, S]) blotch(ctx, x + dx, y + dy, r, 'rgba(120,90,60,0.035)');
-  }
-  grain(ctx, S, S, 0.5, 0.07);
-  return c.toDataURL();
 }
 
 // ---------- rua ----------

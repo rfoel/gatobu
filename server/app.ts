@@ -7,13 +7,19 @@
 //   nome        NAME#<minúsculo>       NAME     userId (nome único)
 //   login       LOGIN#<email>          LOGIN    codeHash, attempts, sentAt, expiresAt (código de 10 min)
 //   sessão      SESSION#<hash>         SESSION  userId, expiresAt (o token em si fica só no navegador)
-//   corrida     RUN#<id>               RUN      userId, startedAt, expiresAt, mode, day (aberta no começo, fechada no fim)
+//   corrida     RUN#<id>               RUN      userId, startedAt, expiresAt, mode, day, seed, helmet (aberta no começo, fechada no fim)
+//   usuário também tem: bonus (prêmios das missões), spent (gasto na lojinha), owned, look, streak {day, count},
+//               helmets (capacetes guardados)
+//   missões     MISSION#<userId>       DAY#<data>  progress {day, values, done}, expiresAt
 //   recorde     BEST#<userId>          ALL      lb = "ALL", rating, distance, fish, username, at
 //   do dia      BEST#<userId>          DAY#<data>  lb = "DAY#<data>", rating, …, expiresAt (some em 8 dias)
 //   desafio     BEST#<userId>          SEED#<data> lb = "SEED#<data>", rating, …, expiresAt (desafio do dia, mesmo percurso)
 // Itens com lb + rating entram no índice Leaderboard (ver sst.config.ts).
 import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
-import { dayKey, distanceAt } from '../src/rules';
+import { applyRun, currentStreak, type MissionProgress, type MissionView, nextStreak, type Streak, viewMissions } from '../src/missions';
+import { dailySeed, dayKey, distanceAt } from '../src/rules';
+import { cleanLook, HELMET, itemById, owns } from '../src/shop';
+import { replay } from '../src/sim';
 
 export { dayKey };
 
@@ -23,7 +29,7 @@ export interface Item {
   [field: string]: unknown;
 }
 
-/** Condição de escrita: o item não existe, existe, ou um campo tem certo valor. */
+/** Condição de escrita: o item não existe, existe, ou um campo tem certo valor (undefined = o campo não existe). */
 export type Cond = { absent: true } | { exists: true } | { field: string; equals: unknown };
 
 export interface Store {
@@ -31,8 +37,8 @@ export interface Store {
   /** false = a condição não bateu (nada foi gravado). */
   put(item: Item, cond?: Cond): Promise<boolean>;
   remove(pk: string, sk: string, cond?: Cond): Promise<boolean>;
-  /** Soma (add) e define (set) campos de uma vez, sem corrida. Devolve o item novo. */
-  update(pk: string, sk: string, change: { add?: Record<string, number>; set?: Record<string, unknown> }): Promise<Item>;
+  /** Soma (add) e define (set) campos de uma vez, sem corrida. Devolve o item novo, ou null se a condição falhou. */
+  update(pk: string, sk: string, change: { add?: Record<string, number>; set?: Record<string, unknown> }, cond?: Cond): Promise<Item | null>;
   /** Ranking: maiores notas de uma lista (campo lb). */
   topRated(limit: number, board: string): Promise<Item[]>;
   /** Quantos na lista têm nota maior que essa. */
@@ -63,7 +69,13 @@ export type ErrorCode =
   | 'need-login'
   | 'need-username'
   | 'run-unknown'
-  | 'run-invalid';
+  | 'run-invalid'
+  | 'item-unknown'
+  | 'already-owned'
+  | 'not-enough-fish'
+  | 'not-owned'
+  | 'helmet-full'
+  | 'no-helmet';
 
 const K = {
   user: (id: string) => ({ pk: `USER#${id}`, sk: 'USER' }),
@@ -73,6 +85,7 @@ const K = {
   session: (hash: string) => ({ pk: `SESSION#${hash}`, sk: 'SESSION' }),
   run: (id: string) => ({ pk: `RUN#${id}`, sk: 'RUN' }),
   best: (userId: string, board: string) => ({ pk: `BEST#${userId}`, sk: board }),
+  missions: (userId: string, day: string) => ({ pk: `MISSION#${userId}`, sk: `DAY#${day}` }),
 };
 
 /** Sessão do navegador: "gs_" + 32 bytes. */
@@ -111,6 +124,22 @@ export const maxDistance = distanceAt;
 
 export type RunMode = 'livre' | 'desafio';
 export type Board = 'day' | 'all' | 'seed';
+
+/** Peixinhos para gastar: os pegos nas corridas mais os prêmios das missões, menos o que já foi gasto. */
+export const wallet = (u: Item) => ((u.fish as number) ?? 0) + ((u.bonus as number) ?? 0) - ((u.spent as number) ?? 0);
+
+export interface FinishResult {
+  /** O que valeu, refeito no servidor. */
+  distance: number;
+  fish: number;
+  best: { all: boolean; day: boolean; seed: boolean };
+  rank: { all: number | null; day: number | null; seed: number | null };
+  missions: MissionView[];
+  /** Missões cumpridas nesta corrida (com o prêmio). */
+  completed: { id: string; text: string; reward: number }[];
+  wallet: number;
+  streak: number;
+}
 
 /** Nota do ranking: distância e, no empate, peixinhos. */
 const rating = (distance: number, fish: number) => distance * 1000 + Math.min(fish, 999);
@@ -210,42 +239,75 @@ export function createApp(b: Backend) {
 
   // ---------- corridas ----------
 
-  /** Abre uma corrida: o servidor guarda a hora para conferir a distância no fim. */
-  async function startRun(user: User, rawMode?: unknown): Promise<{ id: string; day: string } | { error: ErrorCode }> {
+  /**
+   * Abre uma corrida: o servidor sorteia a semente (no desafio, a do dia) e guarda a hora. No fim, refaz a
+   * corrida com essa semente e os comandos que o jogo mandar.
+   */
+  async function startRun(user: User, rawMode?: unknown, rawHelmet?: unknown): Promise<{ id: string; day: string; seed: number; helmet: boolean; helmets: number } | { error: ErrorCode }> {
     if (!user.username) return { error: 'need-username' };
     const mode: RunMode = rawMode === 'desafio' ? 'desafio' : 'livre';
+    // de capacete: gasta um agora (a corrida que não fechar perde o capacete, como quem bate)
+    let helmets = (user.helmets as number | undefined) ?? 0;
+    const helmet = rawHelmet === true;
+    if (helmet) {
+      const r = await useHelmet(user);
+      if (r === null) return { error: 'no-helmet' };
+      helmets = r;
+    }
     const id = randomBytes(16).toString('base64url');
     // o dia do desafio é o do começo: quem começa antes da meia-noite fecha no desafio de ontem
     const day = dayKey(now());
-    await store.put({ ...K.run(id), userId: user.id, startedAt: now(), expiresAt: ttl(now(), RUN_TTL), mode, day });
-    return { id, day };
+    const seed = mode === 'desafio' ? dailySeed(day) : randomInt(0, 2 ** 32 - 1);
+    await store.put({ ...K.run(id), userId: user.id, startedAt: now(), expiresAt: ttl(now(), RUN_TTL), mode, day, seed, helmet });
+    return { id, day, seed, helmet, helmets };
   }
 
-  /** Fecha a corrida: confere, soma nas estatísticas e atualiza os recordes (geral e do dia). */
-  async function finishRun(
-    user: User,
-    rawId: unknown,
-    rawDistance: unknown,
-    rawFish: unknown,
-  ): Promise<{ best: { all: boolean; day: boolean; seed: boolean }; rank: { all: number | null; day: number | null; seed: number | null } } | { error: ErrorCode }> {
+  /** Tira um capacete do estoque (conferindo que ninguém gastou no meio tempo). Devolve quantos sobraram ou null. */
+  async function useHelmet(user: User, tries = 3): Promise<number | null> {
+    const have = (user.helmets as number | undefined) ?? 0;
+    if (have <= 0) return null;
+    const r = await store.update(user.pk, user.sk, { add: { helmets: -1 } }, { field: 'helmets', equals: have });
+    if (r) return r.helmets as number;
+    return tries > 0 ? useHelmet((await getUser(user.id))!, tries - 1) : null;
+  }
+
+  /**
+   * Fecha a corrida: refaz com a semente e os comandos (src/sim.ts), e vale o que deu lá, não o que o navegador
+   * disse. Soma nas estatísticas, nas missões do dia e na sequência do desafio, e atualiza os recordes.
+   */
+  async function finishRun(user: User, rawId: unknown, body: { inputs?: unknown; tutorial?: unknown }): Promise<FinishResult | { error: ErrorCode }> {
     if (typeof rawId !== 'string' || !RUN_RE.test(rawId)) return { error: 'run-unknown' };
     const key = K.run(rawId);
     const run = await store.get(key.pk, key.sk);
     if (expired(run, now()) || run!.userId !== user.id) return { error: 'run-unknown' };
     // uma corrida só fecha uma vez
     if (!(await store.remove(key.pk, key.sk, { field: 'userId', equals: user.id }))) return { error: 'run-unknown' };
-    const distance = Math.floor(Number(rawDistance));
-    const fish = Math.floor(Number(rawFish));
     const seconds = (now() - (run!.startedAt as number)) / 1000;
-    if (!Number.isFinite(distance) || !Number.isFinite(fish) || distance < 0 || fish < 0) return { error: 'run-invalid' };
-    // folga para a latência do envio; peixinhos: no máximo 6 por fileira, e as fileiras vêm a cada ~20 m
-    if (distance > maxDistance(seconds) * 1.08 + 30 || fish > distance / 2 + 10) return { error: 'run-invalid' };
-
-    await store.update(user.pk, user.sk, { add: { runs: 1, fish, meters: distance } });
-    const r = rating(distance, fish);
+    // passos possíveis no tempo que passou (com folga para a latência); a pausa só deixa a conta mais folgada
+    const maxSteps = Math.ceil(seconds * 60 * 1.05) + 300;
+    const stats = replay({ seed: run!.seed as number, tutorial: body.tutorial === true, helmet: run!.helmet === true }, body.inputs, maxSteps);
+    if (!stats) return { error: 'run-invalid' };
+    const { distance, fish } = stats;
+    const mode = run!.mode as RunMode;
     const day = dayKey(now());
+
+    // missões do dia (o dia de agora) e sequência do desafio (o dia do desafio jogado)
+    const mk = K.missions(user.id, day);
+    const prevMissions = await store.get(mk.pk, mk.sk);
+    const { progress, completed } = applyRun(prevMissions ? (prevMissions.progress as MissionProgress) : null, day, stats, mode);
+    await store.put({ ...mk, progress, expiresAt: ttl(now(), 3 * DAY) });
+    const bonus = completed.reduce((a, m) => a + m.reward, 0);
+    const set: Record<string, unknown> = {};
+    if (mode === 'desafio') {
+      // a sequência do registro atual (o `user` pode ser de antes de outra corrida fechar)
+      const cur = (await getUser(user.id))!;
+      set.streak = nextStreak((cur.streak as Streak | undefined) ?? null, run!.day as string);
+    }
+    const fresh = (await store.update(user.pk, user.sk, { add: { runs: 1, fish, meters: distance, bonus }, set }))! as User;
+
+    const r = rating(distance, fish);
     const entry = { distance, fish, username: user.username, at: now(), rating: r };
-    const seedBoard = run!.mode === 'desafio' ? `SEED#${run!.day as string}` : null;
+    const seedBoard = mode === 'desafio' ? `SEED#${run!.day as string}` : null;
     const best = { all: false, day: false, seed: false };
     const boards: [keyof typeof best, string, object][] = [
       ['all', 'ALL', {}],
@@ -261,8 +323,14 @@ export function createApp(b: Backend) {
       }
     }
     return {
+      distance,
+      fish,
       best,
       rank: { all: await rankOf(user, 'ALL'), day: await rankOf(user, `DAY#${day}`), seed: seedBoard ? await rankOf(user, seedBoard) : null },
+      missions: viewMissions(day, progress),
+      completed: completed.map((m) => ({ id: m.id, text: m.text, reward: m.reward })),
+      wallet: wallet(fresh),
+      streak: currentStreak((fresh.streak as Streak | undefined) ?? null, day),
     };
   }
 
@@ -293,9 +361,50 @@ export function createApp(b: Backend) {
     return { board: kind, day, entries, me };
   }
 
+  // ---------- lojinha ----------
+
+  /** Compra um enfeite com os peixinhos (só se der: a escrita confere que ninguém gastou no meio tempo). */
+  async function buy(user: User, rawItem: unknown, tries = 3): Promise<{ user: User } | { error: ErrorCode }> {
+    if (rawItem === HELMET.id) return buyHelmet(user, tries);
+    const item = typeof rawItem === 'string' ? itemById(rawItem) : undefined;
+    if (!item) return { error: 'item-unknown' };
+    const owned = (user.owned as string[] | undefined) ?? [];
+    if (owns(owned, item.id)) return { error: 'already-owned' };
+    if (wallet(user) < item.price) return { error: 'not-enough-fish' };
+    const look = cleanLook({ ...cleanLook(user.look, owned), [item.slot]: item.id }, [...owned, item.id]);
+    const r = await store.update(user.pk, user.sk, { add: { spent: item.price }, set: { owned: [...owned, item.id], look } }, { field: 'spent', equals: user.spent });
+    // alguém gastou ao mesmo tempo (outra aba): tenta de novo com a conta atualizada
+    if (!r) return tries > 0 ? buy((await getUser(user.id))!, rawItem, tries - 1) : { error: 'not-enough-fish' };
+    return { user: r as User };
+  }
+
+  /** Compra um capacete para guardar (até HELMET.max). */
+  async function buyHelmet(user: User, tries: number): Promise<{ user: User } | { error: ErrorCode }> {
+    if (((user.helmets as number | undefined) ?? 0) >= HELMET.max) return { error: 'helmet-full' };
+    if (wallet(user) < HELMET.price) return { error: 'not-enough-fish' };
+    // a condição no spent também barra duas compras juntas passando do máximo
+    const r = await store.update(user.pk, user.sk, { add: { spent: HELMET.price, helmets: 1 } }, { field: 'spent', equals: user.spent });
+    if (!r) return tries > 0 ? buyHelmet((await getUser(user.id))!, tries - 1) : { error: 'not-enough-fish' };
+    return { user: r as User };
+  }
+
+  /** Veste um enfeite que já é da pessoa. */
+  async function equip(user: User, rawItem: unknown): Promise<{ user: User } | { error: ErrorCode }> {
+    const item = typeof rawItem === 'string' ? itemById(rawItem) : undefined;
+    if (!item) return { error: 'item-unknown' };
+    const owned = (user.owned as string[] | undefined) ?? [];
+    if (!owns(owned, item.id)) return { error: 'not-owned' };
+    const look = cleanLook({ ...cleanLook(user.look, owned), [item.slot]: item.id }, owned);
+    return { user: (await store.update(user.pk, user.sk, { set: { look } }))! as User };
+  }
+
   /** O que o site mostra da conta (nunca o email de outra pessoa). */
   async function profile(user: User) {
     const all = await store.get(`BEST#${user.id}`, 'ALL');
+    const day = dayKey(now());
+    const mk = K.missions(user.id, day);
+    const m = await store.get(mk.pk, mk.sk);
+    const owned = (user.owned as string[] | undefined) ?? [];
     return {
       username: user.username,
       email: user.email,
@@ -303,10 +412,16 @@ export function createApp(b: Backend) {
       fish: user.fish ?? 0,
       meters: user.meters ?? 0,
       best: all ? { distance: all.distance as number, fish: all.fish as number } : null,
+      wallet: wallet(user),
+      owned,
+      look: cleanLook(user.look, owned),
+      helmets: (user.helmets as number | undefined) ?? 0,
+      streak: currentStreak((user.streak as Streak | undefined) ?? null, day),
+      missions: viewMissions(day, m ? (m.progress as MissionProgress) : null),
     };
   }
 
-  return { userOfSession, sendCode, login, logout, setUsername, startRun, finishRun, leaderboard, profile };
+  return { userOfSession, sendCode, login, logout, setUsername, startRun, finishRun, leaderboard, buy, equip, profile };
 }
 
 export type App = ReturnType<typeof createApp>;

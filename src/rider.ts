@@ -5,11 +5,12 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { bend, clamp, curve, dome, grid, lerp, type Ring, smooth, strand, sweep, tube } from './shapes';
+import { DEFAULT_LOOK, type Look, lookColor } from './shop';
 import { cel, col, compact, mesh, outlineMat } from './toon';
 
 const OUTLINE = outlineMat(0x2e2228, 0.018);
 
-const C = {
+const BASE = {
   feather: 0x34303a,
   featherDark: 0x2b2830,
   featherLight: 0x5a4a48,
@@ -30,6 +31,22 @@ const C = {
   goggle: 0x7a4f2e,
   glass: 0x9fd6e0,
 };
+/** As cores do boneco que está sendo montado (o visual da lojinha troca lenço, lente e penas). */
+let C = BASE;
+
+const mix = (a: number, b: number, t: number) => new THREE.Color(a).lerp(new THREE.Color(b), t).getHex();
+
+function palette(look: Look): typeof BASE {
+  const feather = lookColor(look, 'urubu');
+  return {
+    ...BASE,
+    feather,
+    featherDark: mix(feather, 0x000000, 0.18),
+    featherLight: mix(feather, 0xc8b8a8, 0.22),
+    scarf: lookColor(look, 'lenco'),
+    glass: lookColor(look, 'oculos'),
+  };
+}
 
 type V3 = THREE.Vector3;
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -229,13 +246,94 @@ export class Rider {
   private catHead = new THREE.Group();
   private cat = new THREE.Group();
   private urubuHead = new THREE.Group();
+  private hat: THREE.Group | null = null;
+  private helmet = new THREE.Group();
   private phase = 0;
 
-  constructor() {
+  constructor(look: Look = DEFAULT_LOOK) {
+    C = palette(look);
     this.root.add(this.body);
     this.buildUrubu();
     this.buildCat();
+    this.buildHat(look.chapeu);
+    this.buildHelmet();
     compact(this.body, OUTLINE);
+    C = BASE;
+  }
+
+  /** Chapéu da lojinha, no alto da cabeça do gato (entre as orelhas). */
+  private buildHat(id: string) {
+    const h = this.catHead;
+    const hat = new THREE.Group();
+    hat.position.set(0, 0.2, 0.02);
+    if (id === 'chapeu-bone') {
+      const color = 0x2f6db5;
+      const crown = mesh(new THREE.SphereGeometry(0.2, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), col(color));
+      crown.scale.set(1, 0.75, 1.05);
+      hat.add(crown);
+      const brim = mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.025, 16, 1, false, -Math.PI / 2, Math.PI), col(color));
+      brim.position.set(0, 0.01, -0.12);
+      brim.scale.set(1, 1, 1.2);
+      hat.add(brim);
+      const button = mesh(new THREE.SphereGeometry(0.025, 8, 6), col(0xffffff));
+      button.position.y = 0.15;
+      hat.add(button);
+    } else if (id === 'chapeu-palha') {
+      const straw = 0xe2c17a;
+      const brim = mesh(new THREE.CylinderGeometry(0.36, 0.38, 0.025, 24), col(straw));
+      brim.position.y = 0.04;
+      hat.add(brim);
+      const crown = mesh(new THREE.CylinderGeometry(0.15, 0.18, 0.16, 18), col(straw));
+      crown.position.y = 0.12;
+      hat.add(crown);
+      const band = mesh(new THREE.CylinderGeometry(0.182, 0.182, 0.045, 18), col(0xc94f3d));
+      band.position.y = 0.075;
+      hat.add(band);
+      hat.rotation.x = 0.12;
+    } else if (id === 'chapeu-coroa') {
+      const gold = 0xf2c14e;
+      const ring = mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.08, 18, 1, true), col(gold));
+      ring.position.y = 0.06;
+      hat.add(ring);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const spike = mesh(new THREE.ConeGeometry(0.035, 0.11, 6), col(gold));
+        spike.position.set(Math.cos(a) * 0.14, 0.15, Math.sin(a) * 0.14);
+        hat.add(spike);
+        const gem = mesh(new THREE.SphereGeometry(0.018, 8, 6), col(i % 2 ? 0xd94b3b : 0x2f6db5));
+        gem.position.set(Math.cos(a) * 0.152, 0.06, Math.sin(a) * 0.152);
+        hat.add(gem);
+      }
+      hat.position.y = 0.22;
+    } else return;
+    h.add(hat);
+    this.hat = hat;
+  }
+
+  /** Capacete de obra (o poder): cobre o alto da cabeça, entre as orelhas, e esconde o chapéu enquanto dura. */
+  private buildHelmet() {
+    const g = this.helmet;
+    const yellow = 0xf2c14e;
+    g.position.set(0, 0.13, 0.02);
+    g.rotation.x = -0.12;
+    const shell = mesh(new THREE.SphereGeometry(0.25, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), col(yellow));
+    shell.scale.set(1, 0.85, 1.05);
+    g.add(shell);
+    const brim = mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.03, 22), col(yellow));
+    brim.position.y = 0.01;
+    brim.scale.set(1, 1, 1.1);
+    g.add(brim);
+    const ridge = mesh(new THREE.BoxGeometry(0.06, 0.05, 0.42), col(0xe0a92e));
+    ridge.position.y = 0.2;
+    g.add(ridge);
+    g.visible = false;
+    this.catHead.add(g);
+  }
+
+  /** Mostra o capacete (pegou ou largou com ele) ou tira (aguentou a batida). */
+  setHelmet(on: boolean) {
+    this.helmet.visible = on;
+    if (this.hat) this.hat.visible = !on;
   }
 
   private buildUrubu() {

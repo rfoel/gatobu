@@ -194,6 +194,7 @@ export class Account {
     $('conta-runs').textContent = fmt(u.runs);
     $('conta-fish').textContent = fmt(u.fish);
     $('conta-meters').textContent = (u.meters / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+    $('conta-wallet').textContent = fmt(u.wallet);
     $<HTMLDialogElement>('dlg-conta').showModal();
   }
 }

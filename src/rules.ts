@@ -67,10 +67,27 @@ export const dailySeed = (day: string) => seedOf(`gatobu:desafio:${day}`);
 
 // ---------- fileiras ----------
 
-export type Kind = 'kombi' | 'onibus' | 'barraca' | 'carrinho' | 'cacamba' | 'varal' | 'faixa';
+export type Kind = 'kombi' | 'onibus' | 'barraca' | 'carrinho' | 'cacamba' | 'varal' | 'faixa' | 'moto' | 'bicicleta' | 'carrosom';
 /** Por cima destes se passa subindo; por baixo de varal e faixa, no rasante; ônibus, só trocando de faixa. */
-export const OVER: readonly Kind[] = ['kombi', 'barraca', 'carrinho', 'cacamba'];
+export const OVER: readonly Kind[] = ['kombi', 'barraca', 'carrinho', 'cacamba', 'moto', 'bicicleta', 'carrosom'];
 export const UNDER: readonly Kind[] = ['varal', 'faixa'];
+
+/**
+ * Tamanho de cada obstáculo para a colisão: comprimento ao longo da rua e a faixa de altura que bloqueia. Os
+ * modelos (src/props.ts e os temas) têm de caber nisso; o servidor usa estes números para refazer a corrida.
+ */
+export const DIMS: Record<Kind, { len: number; yMin: number; yMax: number }> = {
+  kombi: { len: 4.1, yMin: 0, yMax: 2.15 },
+  onibus: { len: 9, yMin: 0, yMax: 3.4 },
+  barraca: { len: 1.6, yMin: 0, yMax: 2.65 },
+  carrinho: { len: 1.2, yMin: 0, yMax: 2.65 },
+  cacamba: { len: 3.4, yMin: 0, yMax: 1.75 },
+  varal: { len: 0.4, yMin: 1.75, yMax: 5.2 },
+  faixa: { len: 0.4, yMin: 1.75, yMax: 4.4 },
+  moto: { len: 2, yMin: 0, yMax: 1.75 },
+  bicicleta: { len: 1.8, yMin: 0, yMax: 1.7 },
+  carrosom: { len: 4, yMin: 0, yMax: 2.5 },
+};
 
 export type Power = 'lata' | 'capacete';
 /** Dica do tutorial para a fileira: o gesto que passa por ela. */
@@ -89,6 +106,15 @@ export interface RowPlan {
   gap: number;
 }
 
+/** Quem anda na sua direção: [chance no começo, a mais com a dificuldade], velocidade mínima e máxima. */
+const MOVING: Partial<Record<Kind, [[number, number], number, number]>> = {
+  onibus: [[0.3, 0.4], 5, 9],
+  kombi: [[0.15, 0.35], 5, 9],
+  moto: [[0.5, 0.4], 6, 10],
+  bicicleta: [[0.6, 0.3], 2.5, 4.5],
+  carrosom: [[0.4, 0.4], 3, 6],
+};
+
 /** Começo de toda corrida: uma coisa por fileira, nada andando e mais espaço. */
 export const WARMUP = 260;
 /** Fileiras do tutorial (primeira corrida): cada uma pede um gesto. */
@@ -98,6 +124,8 @@ const TUTORIAL: { kinds: (Kind | null)[]; hint: Hint }[] = [
   { kinds: ['varal', 'varal', 'varal'], hint: 'baixo' },
 ];
 export const TUTORIAL_ROWS = TUTORIAL.length;
+/** Fileiras mínimas entre um capacete e outro no percurso (o primeiro também espera isso). */
+const HELMET_ROWS = 110;
 
 /**
  * O percurso: sorteia as fileiras em ordem. Tudo depende só da semente e da distância de cada fileira (não do
@@ -106,6 +134,8 @@ export const TUTORIAL_ROWS = TUTORIAL.length;
 export class Course {
   private index = 0;
   private rowsSincePower = 8;
+  /** O capacete é raro (e se compra na lojinha): só depois de muitas fileiras sem nenhum. */
+  private rowsSinceHelmet = 0;
 
   constructor(
     private rand: Rng,
@@ -123,6 +153,10 @@ export class Course {
       ['cacamba', 2],
       ['varal', 2.2],
       ['faixa', 1.8],
+      // os novos entram aos poucos: quase nada no começo
+      ['moto', 0.4 + d * 1.4],
+      ['bicicleta', 0.6 + d * 0.8],
+      ['carrosom', 0.3 + d * 1.2],
     ];
     let t = this.rand() * table.reduce((a, [, w]) => a + w, 0);
     for (const [k, w] of table) if ((t -= w) <= 0) return k;
@@ -158,16 +192,21 @@ export class Course {
     }
     const vz = kinds.map((k) => {
       if (warm || !k) return 0;
-      const moving = (k === 'onibus' && this.rand() < 0.3 + d * 0.4) || (k === 'kombi' && this.rand() < 0.15 + d * 0.35);
-      return moving ? this.range(5, 9) : 0;
+      const m = MOVING[k];
+      if (!m) return 0;
+      const [[base, more], lo, hi] = m;
+      if (this.rand() >= base + d * more) return 0;
+      return this.range(lo, hi);
     });
     const pickupLane = Math.floor(this.rand() * 3);
     let power: Power | null = null;
     if (!kinds[pickupLane] && this.rowsSincePower > 16 && this.rand() < 0.35) {
       this.rowsSincePower = 0;
-      power = this.rand() < 0.6 ? 'lata' : 'capacete';
+      power = this.rowsSinceHelmet > HELMET_ROWS && this.rand() < 0.3 ? 'capacete' : 'lata';
+      if (power === 'capacete') this.rowsSinceHelmet = 0;
     }
     this.rowsSincePower++;
+    this.rowsSinceHelmet++;
     const gap = (v * (1.5 - 0.62 * d) + this.range(0, 7)) * (warm ? 1.3 : 1);
     return { kinds, vz, pickupLane, power, hint: null, gap };
   }

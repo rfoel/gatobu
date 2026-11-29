@@ -12,6 +12,12 @@ function matches(cur: Item | undefined, cond?: Cond): boolean {
   return !!cur && cur[cond.field] === cond.equals;
 }
 
+function field(cur: Item | undefined, cond: Cond): boolean {
+  if (!('field' in cond)) return matches(cur, cond);
+  // como no DynamoDB: equals undefined = o campo não existe
+  return cond.equals === undefined ? !cur || cur[cond.field] === undefined : matches(cur, cond);
+}
+
 export class MemoryStore implements Store {
   private items = new Map<string, Item>();
 
@@ -34,17 +40,15 @@ export class MemoryStore implements Store {
     return true;
   }
 
-  async update(pk: string, sk: string, change: { add?: Record<string, number>; set?: Record<string, unknown> }) {
+  async update(pk: string, sk: string, change: { add?: Record<string, number>; set?: Record<string, unknown> }, cond?: Cond) {
     const k = keyOf(pk, sk);
+    if (cond && !field(this.items.get(k), cond)) return null;
     const it: Item = this.items.get(k) ?? { pk, sk };
     for (const [f, n] of Object.entries(change.add ?? {})) it[f] = ((it[f] as number) ?? 0) + n;
     Object.assign(it, change.set ?? {});
     this.items.set(k, it);
     return clone(it);
   }
-
-
-
 
   private ranked(board: string) {
     return [...this.items.values()].filter((it) => it.lb === board);

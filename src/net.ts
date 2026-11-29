@@ -1,3 +1,7 @@
+import type { MissionView } from './missions';
+import type { Look } from './shop';
+import type { Input } from './sim';
+
 // Conversa com a API (server/api.ts). No dev o Vite repassa /v1 para o servidor local; em produção o endereço
 // vem de VITE_API_URL. A sessão fica no navegador (localStorage).
 
@@ -11,6 +15,15 @@ export interface Profile {
   fish: number;
   meters: number;
   best: { distance: number; fish: number } | null;
+  /** Peixinhos para gastar na lojinha. */
+  wallet: number;
+  owned: string[];
+  look: Look;
+  /** Capacetes guardados (comprados na lojinha). */
+  helmets: number;
+  /** Dias seguidos no desafio do dia. */
+  streak: number;
+  missions: MissionView[];
 }
 export interface BoardEntry {
   rank: number;
@@ -27,9 +40,16 @@ export interface Board {
   me: BoardEntry | null;
 }
 export interface RunResult {
+  /** O que valeu, refeito no servidor a partir da semente e dos comandos. */
+  distance: number;
+  fish: number;
   best: { all: boolean; day: boolean; seed: boolean };
   /** seed: posição no desafio do dia (null se a corrida não era do desafio). */
   rank: { all: number | null; day: number | null; seed: number | null };
+  missions: MissionView[];
+  completed: { id: string; text: string; reward: number }[];
+  wallet: number;
+  streak: number;
 }
 
 export class ApiError extends Error {
@@ -89,8 +109,10 @@ export const api = {
     setSession(null);
   },
   setUsername: (name: string) => call<{ user: Profile }>('POST', '/v1/username', { name }),
-  startRun: (mode: 'livre' | 'desafio') => call<{ id: string; day: string }>('POST', '/v1/runs', { mode }),
-  finishRun: (id: string, distance: number, fish: number) => call<RunResult>('POST', `/v1/runs/${id}`, { distance, fish }),
+  startRun: (mode: 'livre' | 'desafio', helmet: boolean) => call<{ id: string; day: string; seed: number; helmet: boolean; helmets: number }>('POST', '/v1/runs', { mode, helmet }),
+  finishRun: (id: string, run: { inputs: [number, Input][]; tutorial: boolean }) => call<RunResult>('POST', `/v1/runs/${id}`, run),
+  buy: (item: string) => call<{ user: Profile }>('POST', '/v1/shop/buy', { item }),
+  equip: (item: string) => call<{ user: Profile }>('POST', '/v1/shop/equip', { item }),
   leaderboard: (board: BoardKind) => call<Board>('GET', `/v1/leaderboard?board=${board}`),
   forget: () => setSession(null),
 };
@@ -110,6 +132,12 @@ export function errorText(code: string): string {
       'name-taken': 'Esse nome já tem dono.',
       'need-login': 'Entre de novo.',
       'run-invalid': 'Essa corrida não pôde ser salva.',
+      'not-enough-fish': 'Faltam peixinhos para esse.',
+      'already-owned': 'Esse já é seu.',
+      'not-owned': 'Esse ainda não é seu.',
+      'item-unknown': 'Esse item não existe mais.',
+      'helmet-full': 'Já tem o máximo de capacetes guardados.',
+      'no-helmet': 'Acabaram os capacetes.',
     } as Record<string, string>
   )[code] ?? 'Algo deu errado. Tente de novo.';
 }

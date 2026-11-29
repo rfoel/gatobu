@@ -1,10 +1,20 @@
 import './style.css';
 import { Account } from './account';
-import { Sound } from './audio';
 import { track } from './analytics';
-import { api, ApiError, errorText } from './net';
+import { Sound } from './audio';
+import type { RunRecord, TimeOfDay } from './game';
+import { applyRun, currentStreak, type MissionProgress, nextStreak, type Streak, viewMissions } from './missions';
+import { api, ApiError, errorText, type RunResult } from './net';
+import { loadSettings, openMissions, openSettings, openShop, type Settings, type ShopState } from './panels';
+import { paperDataURL } from './paper';
 import { dailySeed, dayKey, type Hint } from './rules';
-import { paperDataURL } from './textures';
+import { cardImage } from './share';
+import { cleanLook, DEFAULT_LOOK, ITEMS, type Look } from './shop';
+import type { RunStats } from './sim';
+import type { ThemeId } from './themes';
+
+// o 3D (three.js) começa a baixar já, enquanto o menu e as fontes chegam
+const gameModule = import('./game');
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const fmt = (n: number) => n.toLocaleString('pt-BR');
@@ -13,6 +23,13 @@ const BEST_KEY = 'gatobu:best';
 const TUTORIAL_KEY = 'gatobu:tutorial';
 /** Melhor corrida no desafio de hoje, neste navegador. */
 const DAILY_KEY = 'gatobu:desafio';
+/** Missões e dias seguidos de quem joga sem conta (com conta, vale o que o servidor guarda). */
+const MISSIONS_KEY = 'gatobu:missoes';
+const STREAK_KEY = 'gatobu:sequencia';
+const THEME_KEY = 'gatobu:fase';
+const LOOK_KEY = 'gatobu:visual';
+/** Largar de capacete quando tiver algum guardado (a pessoa liga e desliga no menu). */
+const HELMET_KEY = 'gatobu:capacete';
 
 type Mode = 'livre' | 'desafio';
 
@@ -52,6 +69,8 @@ function buzz(pattern: number | number[]) {
   }
 }
 
+const withTimeout = <T,>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<never>((_, no) => setTimeout(() => no(new ApiError('offline')), ms))]);
+
 const SOUND_ON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
 const SOUND_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9l5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
 
@@ -70,15 +89,20 @@ async function fontsReady() {
 
 async function boot() {
   $('paper').style.backgroundImage = `url(${paperDataURL()})`;
-  await fontsReady();
-  const { Game } = await import('./game');
+  let settings: Settings = loadSettings();
+  document.documentElement.classList.toggle('calmo', settings.calm);
+  const [{ Game, timeOfDayNow }] = await Promise.all([gameModule, fontsReady()]);
   const sound = new Sound();
   const coarse = matchMedia('(pointer: coarse)').matches;
+  const today = () => dayKey(Date.now());
   let best = loadBest();
   const dailyBest = (): DailyBest | null => {
     const d = load<DailyBest>(DAILY_KEY);
-    return d && d.day === dayKey(Date.now()) ? d : null;
+    return d && d.day === today() ? d : null;
   };
+  const localMissions = () => load<MissionProgress>(MISSIONS_KEY);
+  const localStreak = () => currentStreak(load<Streak>(STREAK_KEY), today());
+  const streakNow = () => (account.ranked ? (account.user?.streak ?? 0) : localStreak());
   const showBest = () => {
     $('best').textContent = fmt(best.distance);
     $('best-fish').textContent = fmt(best.fish);
@@ -86,9 +110,39 @@ async function boot() {
     const d = new Date();
     $('menu-date').textContent = `${d.toLocaleDateString('pt-BR')} ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
     const daily = dailyBest();
-    $('daily-best').textContent = daily ? `· ${fmt(daily.distance)} m` : '';
+    const streak = streakNow();
+    $('daily-best').textContent = [daily ? `${fmt(daily.distance)} m` : '', streak > 1 ? `${streak} dias` : ''].filter(Boolean).map((t) => `· ${t}`).join(' ');
+    renderHelmet();
   };
-  showBest();
+
+  // ---------- capacete da lojinha ----------
+  let helmetOn = load<boolean>(HELMET_KEY) ?? true;
+  /** Capacetes guardados na conta (sem conta, nenhum). */
+  const helmetsLeft = () => (account.ranked ? (account.user?.helmets ?? 0) : 0);
+  function renderHelmet() {
+    const n = helmetsLeft();
+    for (const b of document.querySelectorAll<HTMLButtonElement>('[data-helmet]')) {
+      b.hidden = n <= 0;
+      b.setAttribute('aria-pressed', String(helmetOn));
+      b.innerHTML = `${helmetOn ? 'De capacete' : 'Sem capacete'} <small>· tem ${n}</small>`;
+    }
+  }
+  for (const b of document.querySelectorAll<HTMLButtonElement>('[data-helmet]'))
+    b.onclick = () => {
+      helmetOn = !helmetOn;
+      save(HELMET_KEY, helmetOn);
+      renderHelmet();
+    };
+
+  // ---------- visual (lojinha) ----------
+  const allIds = ITEMS.map((i) => i.id);
+  let look: Look = cleanLook(load<Look>(LOOK_KEY), allIds);
+  const setLook = (l: Look) => {
+    if (JSON.stringify(l) === JSON.stringify(look)) return;
+    look = l;
+    save(LOOK_KEY, l);
+    game.setLook(l);
+  };
 
   // ---------- conta e ranking ----------
   const account = new Account(() => {
@@ -102,22 +156,25 @@ async function boot() {
     if (srv && srv.distance > best.distance) {
       best = { distance: srv.distance, fish: Math.max(best.fish, srv.fish) };
       save(BEST_KEY, best);
-      showBest();
     }
+    // o visual é o da conta; saiu da conta, volta ao padrão
+    if (account.user) setLook(account.user.look);
+    else if (account.online) setLook(cleanLook(look, []));
+    showBest();
   });
-  void account.init();
   $('account-btn').onclick = () => (account.user?.username ? account.openAccount() : account.openLogin());
   $('ranking-btn').onclick = () => {
     track('ranking_aberto');
     account.openRanking();
   };
-  /** Corrida aberta no servidor (só com conta): fecha no fim, com a distância e os peixinhos. */
-  let run: Promise<string | null> | null = null;
+
+  /** Corrida aberta no servidor (só com conta): o id e o dia em que começou. */
+  let runId: string | null = null;
   /** Modo da corrida de agora (o "De novo" repete) e o dia em que ela começou. */
   let mode: Mode = 'livre';
   let runDay = '';
   let tutorial = false;
-  let last: { distance: number; fish: number } | null = null;
+  let last: (RunStats & { record: boolean }) | null = null;
 
   let toastTimer = 0;
   const toast = (text: string, ms = 800) => {
@@ -133,87 +190,76 @@ async function boot() {
     if (!h) return;
     el.dataset.hint = h;
     $('hint-arrow').textContent = HINTS[h].arrow;
-    $('hint-text').textContent = coarse ? HINTS[h].touch : HINTS[h].keys;
+    $('hint-text').textContent = coarse && !settings.pad ? HINTS[h].touch : HINTS[h].keys;
   };
   const dayLabel = (day: string) => day.slice(8, 10) + '/' + day.slice(5, 7);
+  const showMissionLines = (lines: string[]) => {
+    const el = $('over-missions');
+    el.innerHTML = lines.map((l) => `<p>${l.replace(/[&<>]/g, (c) => `&#${c.charCodeAt(0)};`)}</p>`).join('');
+    el.hidden = !lines.length;
+  };
 
-  const game = new Game($('stage'), sound, {
-    onFish(n) {
-      $('fish').textContent = String(n);
-      const p = $('fish-tag');
-      p.classList.remove('pop');
-      void p.offsetWidth;
-      p.classList.add('pop');
+  const game = new Game(
+    $('stage'),
+    sound,
+    {
+      onFish(n) {
+        $('fish').textContent = String(n);
+        const p = $('fish-tag');
+        p.classList.remove('pop');
+        void p.offsetWidth;
+        p.classList.add('pop');
+      },
+      onStumble() {
+        buzz(40);
+        toast(['Opa!', 'Eita!', 'Quase!', 'Cuidado!'][Math.floor(Math.random() * 4)]);
+      },
+      onCrash() {
+        buzz([70, 50, 140]);
+        $('pad').hidden = true;
+      },
+      onMagnet(left, total) {
+        $('magnet').hidden = left <= 0;
+        $('magnet-bar').style.width = `${(left / total) * 100}%`;
+      },
+      onShield(on) {
+        $('shield').hidden = !on;
+        if (on) toast('Capacete!');
+      },
+      onSaved() {
+        buzz(60);
+        toast('Salvou!');
+      },
+      onHint: showHint,
+      onTutorialDone() {
+        tutorial = false;
+        save(TUTORIAL_KEY, true);
+        track('tutorial_concluido');
+        toast('Agora é com você!', 1300);
+      },
+      onOver: over,
     },
-    onStumble() {
-      buzz(40);
-      toast(['Opa!', 'Eita!', 'Quase!', 'Cuidado!'][Math.floor(Math.random() * 4)]);
-    },
-    onCrash() {
-      buzz([70, 50, 140]);
-    },
-    onMagnet(left, total) {
-      $('magnet').hidden = left <= 0;
-      $('magnet-bar').style.width = `${(left / total) * 100}%`;
-    },
-    onShield(on) {
-      $('shield').hidden = !on;
-      if (on && game.phase === 'play') toast('Capacete!');
-    },
-    onSaved() {
-      buzz(60);
-      toast('Salvou!');
-    },
-    onHint: showHint,
-    onTutorialDone() {
-      tutorial = false;
-      save(TUTORIAL_KEY, true);
-      track('tutorial_concluido');
-      toast('Agora é com você!', 1300);
-    },
-    onOver(stats) {
-      sound.stopMusic();
-      $('hud').hidden = true;
-      $('magnet').hidden = true;
-      $('shield').hidden = true;
-      showHint(null);
-      last = stats;
-      const record = stats.distance > best.distance;
-      if (record || stats.fish > best.fish) {
-        best = { distance: Math.max(best.distance, stats.distance), fish: Math.max(best.fish, stats.fish) };
-        save(BEST_KEY, best);
-      }
-      if (mode === 'desafio') {
-        const d = dailyBest();
-        if (!d || d.day !== runDay || stats.distance > d.distance) save(DAILY_KEY, { day: runDay, distance: stats.distance, fish: stats.fish });
-      }
-      $('over-title').textContent = ['Bateu!', 'Vixe!', 'Eita!', 'Deu ruim!'][Math.floor(Math.random() * 4)];
-      $('over-sub').textContent = mode === 'desafio' ? `desafio do dia ${dayLabel(runDay)}` : 'cupom não fiscal';
-      $('over-dist').textContent = `${stats.distance} m`;
-      $('over-fish').textContent = String(stats.fish);
-      $('over-best').textContent = `${best.distance} m`;
-      const d = new Date();
-      $('over-date').textContent = `${d.toLocaleDateString('pt-BR')} ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
-      $('over-record').hidden = !record;
-      track('corrida_terminada', {
-        metros: stats.distance,
-        peixinhos: stats.fish,
-        segundos: stats.seconds,
-        obstaculo: stats.obstacle,
-        faixa: stats.lane,
-        altura: stats.height,
-        modo: mode,
-        tutorial,
-        recorde: record,
-        logado: account.ranked,
-      });
-      for (const id of ['over-rank-line', 'over-rank-day', 'over-rank-all', 'over-rank-seed', 'over-rank-note']) $(id).hidden = true;
-      $('over-login').hidden = !account.online || account.ranked;
-      $('over').hidden = false;
-      $('again').focus();
-      void submitRun(stats.distance, stats.fish);
-    },
-  });
+    look,
+  );
+  game.reduceMotion = settings.calm;
+  const savedTheme = load<ThemeId>(THEME_KEY);
+  if (savedTheme === 'praia') game.setTheme('praia');
+  const sky = (): TimeOfDay => (settings.clock ? timeOfDayNow() : 'dia');
+  game.setAmbience(sky(), false);
+  const renderThemeTabs = () => {
+    for (const b of document.querySelectorAll<HTMLButtonElement>('[data-fase]')) b.setAttribute('aria-selected', String(b.dataset.fase === game.themeId));
+  };
+  renderThemeTabs();
+  for (const b of document.querySelectorAll<HTMLButtonElement>('[data-fase]'))
+    b.onclick = () => {
+      const id = b.dataset.fase as ThemeId;
+      game.setTheme(id);
+      save(THEME_KEY, id);
+      renderThemeTabs();
+      track('fase_escolhida', { fase: id });
+    };
+  void account.init();
+  showBest();
 
   if (import.meta.env.DEV) (window as unknown as { gatobu: unknown }).gatobu = game;
   track('jogo_carregado', { ms: Math.round(performance.now()), toque: coarse });
@@ -221,15 +267,70 @@ async function boot() {
   const renderSound = () => ($('btn-sound').innerHTML = sound.muted ? SOUND_OFF : SOUND_ON);
   renderSound();
 
-  async function submitRun(distance: number, fish: number) {
-    const pending = run;
-    run = null;
-    const id = pending && (await pending);
-    if (!id) return;
+  function over(stats: RunStats, record: RunRecord) {
+    sound.stopMusic();
+    $('hud').hidden = true;
+    $('magnet').hidden = true;
+    $('shield').hidden = true;
+    $('pad').hidden = true;
+    showHint(null);
+    const isRecord = stats.distance > best.distance;
+    last = { ...stats, record: isRecord };
+    if (isRecord || stats.fish > best.fish) {
+      best = { distance: Math.max(best.distance, stats.distance), fish: Math.max(best.fish, stats.fish) };
+      save(BEST_KEY, best);
+    }
+    if (mode === 'desafio') {
+      const d = dailyBest();
+      if (!d || d.day !== runDay || stats.distance > d.distance) save(DAILY_KEY, { day: runDay, distance: stats.distance, fish: stats.fish });
+    }
+    $('over-title').textContent = ['Bateu!', 'Vixe!', 'Eita!', 'Deu ruim!'][Math.floor(Math.random() * 4)];
+    $('over-sub').textContent = mode === 'desafio' ? `desafio do dia ${dayLabel(runDay)}` : 'cupom não fiscal';
+    $('over-dist').textContent = `${fmt(stats.distance)} m`;
+    $('over-fish').textContent = fmt(stats.fish);
+    $('over-best').textContent = `${fmt(best.distance)} m`;
+    const d = new Date();
+    $('over-date').textContent = `${d.toLocaleDateString('pt-BR')} ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+    $('over-record').hidden = !isRecord;
+    track('corrida_terminada', {
+      metros: stats.distance,
+      peixinhos: stats.fish,
+      segundos: stats.seconds,
+      obstaculo: stats.obstacle,
+      faixa: stats.lane,
+      altura: stats.height,
+      modo: mode,
+      fase: game.themeId,
+      tutorial,
+      recorde: isRecord,
+      logado: account.ranked,
+    });
+    for (const id of ['over-rank-line', 'over-rank-day', 'over-rank-all', 'over-rank-seed', 'over-rank-note']) $(id).hidden = true;
+    showMissionLines([]);
+    $('over-login').hidden = !account.online || account.ranked;
+    $('over').hidden = false;
+    $('again').focus();
+    const id = runId;
+    runId = null;
+    if (id) void submitRun(id, record);
+    else localProgress(stats);
+    showBest();
+  }
+
+  /** Sem conta (ou sem servidor): missões e dias seguidos ficam neste navegador, sem prêmio. */
+  function localProgress(stats: RunStats) {
+    const day = today();
+    const { progress, completed } = applyRun(localMissions(), day, stats, mode);
+    save(MISSIONS_KEY, progress);
+    if (mode === 'desafio') save(STREAK_KEY, nextStreak(load<Streak>(STREAK_KEY), runDay));
+    showMissionLines(completed.map((m) => `missão cumprida: ${m.text.toLowerCase()}${account.online ? ` (com conta, +${m.reward} peixinhos)` : ''}`));
+  }
+
+  async function submitRun(id: string, record: RunRecord) {
     const note = $('over-rank-note');
     $('over-rank-line').hidden = false;
     try {
-      const r = await api.finishRun(id, distance, fish);
+      const r: RunResult = await api.finishRun(id, { inputs: record.inputs, tutorial: record.tutorial });
       const show = (el: string, rank: number | null, isBest: boolean) => {
         $(el).hidden = rank === null;
         $(el).querySelector('b')!.textContent = rank === null ? '' : `#${rank}${isBest ? ' novo' : ''}`;
@@ -237,14 +338,16 @@ async function boot() {
       show('over-rank-day', r.rank.day, r.best.day);
       show('over-rank-all', r.rank.all, r.best.all);
       show('over-rank-seed', r.rank.seed, r.best.seed);
-      void account.refresh();
+      showMissionLines(r.completed.map((m) => `missão cumprida: ${m.text.toLowerCase()} · +${m.reward} peixinhos`));
+      if (r.completed.length) buzz([30, 40, 30]);
+      void account.refresh().then(showBest);
     } catch (e) {
       note.textContent = errorText(e instanceof ApiError ? e.code : 'error');
       note.hidden = false;
     }
   }
 
-  /** Manda o resultado pelo menu de compartilhar do aparelho (ou copia, onde não tem). */
+  /** Manda o cupom como imagem pelo menu de compartilhar do aparelho (ou só o texto, ou copia). */
   async function share() {
     if (!last) return;
     const url = `${location.origin}/`;
@@ -261,29 +364,62 @@ async function boot() {
     };
     if (!navigator.share) return copy();
     try {
-      await navigator.share({ title: 'Gatobu', text, url });
-      track('compartilhou', { metodo: 'nativo', modo: mode });
+      const blob = await cardImage({ distance: last.distance, fish: last.fish, best: best.distance, sub: $('over-sub').textContent ?? '', stamp: $('over-title').textContent ?? 'Eita!', record: last.record });
+      const file = blob && new File([blob], 'gatobu.png', { type: 'image/png' });
+      if (file && navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], text: `${text} ${url}` });
+        track('compartilhou', { metodo: 'imagem', modo: mode });
+      } else {
+        await navigator.share({ title: 'Gatobu', text, url });
+        track('compartilhou', { metodo: 'nativo', modo: mode });
+      }
     } catch (e) {
       // cancelar o menu não é erro; outra falha (navegador sem permissão) cai na cópia
       if ((e as DOMException).name !== 'AbortError') await copy();
     }
   }
 
-  const play = (m: Mode = mode) => {
-    mode = m;
-    runDay = dayKey(Date.now());
-    tutorial = m === 'livre' && !load<boolean>(TUTORIAL_KEY);
-    track('corrida_iniciada', { de_novo: game.phase === 'over', logado: account.ranked, modo: m, tutorial });
+  let starting = false;
+  const busy = (on: boolean) => {
+    for (const id of ['play', 'daily-btn', 'again']) ($(id) as HTMLButtonElement).disabled = on;
+  };
+  const play = async (m: Mode = mode) => {
+    if (starting) return;
+    starting = true;
     sound.unlock();
-    run = account.ranked ? api.startRun(m).then((r) => r.id, () => null) : null;
+    mode = m;
+    runDay = today();
+    tutorial = m === 'livre' && !load<boolean>(TUTORIAL_KEY);
+    // com conta, a semente vem do servidor (que refaz a corrida no fim); sem resposta rápida, corre fora do ranking
+    let seed = m === 'desafio' ? dailySeed(runDay) : Math.floor(Math.random() * 2 ** 32);
+    runId = null;
+    let helmet = false;
+    if (account.ranked) {
+      busy(true);
+      try {
+        const r = await withTimeout(api.startRun(m, helmetOn && helmetsLeft() > 0), 2500);
+        runId = r.id;
+        seed = r.seed;
+        runDay = r.day;
+        helmet = r.helmet;
+        if (account.user) account.user.helmets = r.helmets;
+      } catch {
+        toast('Sem servidor: fora do ranking', 1400);
+      }
+      busy(false);
+    }
+    track('corrida_iniciada', { de_novo: game.phase === 'over', logado: account.ranked, modo: m, fase: game.themeId, tutorial, capacete: helmet });
     sound.start();
     sound.startMusic();
     $('menu').hidden = true;
     $('over').hidden = true;
     $('paused').hidden = true;
     $('hud').hidden = false;
-    // o desafio do dia tem a mesma semente para todos; a corrida livre, uma qualquer
-    game.start({ seed: m === 'desafio' ? dailySeed(runDay) : Math.floor(Math.random() * 2 ** 32), tutorial });
+    $('pad').hidden = !settings.pad;
+    game.setAmbience(sky(), settings.rain && Math.random() < 0.18);
+    game.start({ seed, tutorial, helmet });
+    renderHelmet();
+    starting = false;
   };
   const pause = (on: boolean) => {
     if (game.phase !== 'play') return;
@@ -293,6 +429,7 @@ async function boot() {
       $('pause-fish').textContent = $('fish').textContent;
     }
     $('paused').hidden = !on;
+    $('pad').hidden = on || !settings.pad;
     if (on) sound.stopMusic();
     else sound.startMusic();
   };
@@ -300,18 +437,15 @@ async function boot() {
     game.toMenu();
     sound.stopMusic();
     showHint(null);
-    $('paused').hidden = true;
-    $('over').hidden = true;
-    $('hud').hidden = true;
-    $('magnet').hidden = true;
-    $('shield').hidden = true;
+    for (const id of ['paused', 'over', 'hud', 'magnet', 'shield', 'pad']) $(id).hidden = true;
     $('menu').hidden = false;
+    game.setAmbience(sky(), false);
     showBest();
   };
 
-  $('play').onclick = () => play('livre');
-  $('daily-btn').onclick = () => play('desafio');
-  $('again').onclick = () => play();
+  $('play').onclick = () => void play('livre');
+  $('daily-btn').onclick = () => void play('desafio');
+  $('again').onclick = () => void play();
   $('share').onclick = () => void share();
   $('over-login').onclick = () => account.openLogin(() => ($('over-login').hidden = true));
   $('menu-btn').onclick = toMenu;
@@ -324,6 +458,43 @@ async function boot() {
     renderSound();
   };
 
+  // ---------- missões, lojinha, ajustes ----------
+  $('missions-btn').onclick = async () => {
+    if (account.ranked) {
+      await account.refresh();
+      openMissions(account.user!.missions, account.user!.streak, true);
+    } else openMissions(viewMissions(today(), localMissions()), localStreak(), false);
+  };
+  $('missoes-login').onclick = () => {
+    $<HTMLDialogElement>('dlg-missoes').close();
+    account.openLogin();
+  };
+  const shopState = (): ShopState => {
+    const u = account.ranked ? account.user! : null;
+    return { loggedIn: !!u, wallet: u?.wallet ?? 0, owned: u?.owned ?? [], look: u?.look ?? DEFAULT_LOOK, helmets: u?.helmets ?? 0 };
+  };
+  $('shop-btn').onclick = async () => {
+    if (account.ranked) await account.refresh();
+    openShop(
+      shopState(),
+      async (kind, id) => {
+        const r = kind === 'buy' ? await api.buy(id) : await api.equip(id);
+        account.user = r.user;
+        renderHelmet();
+        return shopState();
+      },
+      setLook,
+      () => account.openLogin(),
+    );
+  };
+  $('settings-btn').onclick = () =>
+    openSettings(settings, (s) => {
+      settings = s;
+      document.documentElement.classList.toggle('calmo', s.calm);
+      game.reduceMotion = s.calm;
+      if (game.phase === 'menu') game.setAmbience(sky(), false);
+    });
+
   // ---------- teclado ----------
   window.addEventListener('keydown', (e) => {
     if (e.repeat) return;
@@ -335,7 +506,7 @@ async function boot() {
         // com um botão em foco, o Enter é dele (o navegador já clica)
         if (k === 'enter' && document.activeElement instanceof HTMLButtonElement) return;
         e.preventDefault();
-        play(game.phase === 'menu' ? 'livre' : mode);
+        void play(game.phase === 'menu' ? 'livre' : mode);
       }
       return;
     }
@@ -348,6 +519,17 @@ async function boot() {
     else return;
     e.preventDefault();
   });
+
+  // ---------- botões na tela ----------
+  for (const b of document.querySelectorAll<HTMLButtonElement>('#pad [data-cmd]'))
+    b.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      const c = b.dataset.cmd;
+      if (c === 'l') game.move(-1);
+      else if (c === 'r') game.move(1);
+      else if (c === 'u') game.up();
+      else game.down();
+    });
 
   // ---------- toque: arrastar para o lado, para cima ou para baixo ----------
   // Na janela toda (não só no palco): um gesto que começa em cima do placar também vale. Só os botões e as
@@ -409,3 +591,8 @@ boot().catch((e: unknown) => {
   p.textContent = 'Não deu para abrir o jogo neste navegador. Tente atualizar a página ou usar outro navegador.';
   document.body.appendChild(p);
 });
+
+// app instalável e que abre sem internet (o jogo não precisa do servidor para rodar)
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => void navigator.serviceWorker.register('/sw.js').catch(() => {}));
+}

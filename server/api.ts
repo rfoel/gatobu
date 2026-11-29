@@ -6,8 +6,13 @@
 //   POST /v1/login       {email,code}→ { session, user }
 //   POST /v1/logout
 //   POST /v1/username    {name}      → { user }              uma vez só
-//   POST /v1/runs        {mode?}     → { id, day }           abre uma corrida (mode "desafio" = desafio do dia)
-//   POST /v1/runs/<id>   {distance,fish} → { best, rank }    fecha a corrida
+//   POST /v1/runs        {mode?,helmet?} → { id, day, seed, helmet, helmets }
+//                                                            abre uma corrida (mode "desafio" = desafio do dia;
+//                                                            helmet = gasta um capacete guardado)
+//   POST /v1/runs/<id>   {inputs,tutorial} → { distance, fish, best, rank, missions, wallet, streak }
+//                                                            fecha a corrida (o servidor refaz com a semente)
+//   POST /v1/shop/buy    {item}      → { user }              compra um enfeite (ou "capacete") com peixinhos
+//   POST /v1/shop/equip  {item}      → { user }              veste um enfeite que já tem
 //   GET  /v1/leaderboard?board=day|all|seed → { entries, me }
 import type { App } from './app';
 
@@ -38,7 +43,16 @@ const json = (status: number, data: unknown): HttpOut => ({
   body: JSON.stringify(data),
 });
 
-const STATUS: Record<string, number> = { 'need-login': 401, 'wait-to-resend': 429, 'too-many-attempts': 429, 'email-failed': 502, 'name-taken': 409 };
+const STATUS: Record<string, number> = {
+  'need-login': 401,
+  'wait-to-resend': 429,
+  'too-many-attempts': 429,
+  'email-failed': 502,
+  'name-taken': 409,
+  'already-owned': 409,
+  'not-enough-fish': 402,
+  'helmet-full': 409,
+};
 const fail = (error: string) => json(STATUS[error] ?? 400, { error });
 
 export function createApi(app: App) {
@@ -57,7 +71,7 @@ export function createApi(app: App) {
     const session = auth.startsWith('Bearer ') ? auth.slice(7) : null;
     const user = await app.userOfSession(session);
     const { method, path } = req;
-    if (method === 'POST' && (path === '/v1/username' || path.startsWith('/v1/runs')) && !user) return fail('need-login');
+    if (method === 'POST' && (path === '/v1/username' || path.startsWith('/v1/runs') || path.startsWith('/v1/shop')) && !user) return fail('need-login');
 
     if (method === 'GET' && path === '/v1/me') return json(200, { user: user ? await app.profile(user) : null });
     if (method === 'POST' && path === '/v1/login/code') {
@@ -77,13 +91,17 @@ export function createApi(app: App) {
       return 'error' in r ? fail(r.error) : json(200, { user: await app.profile(r.user) });
     }
     if (method === 'POST' && path === '/v1/runs') {
-      const r = await app.startRun(user!, body.mode);
+      const r = await app.startRun(user!, body.mode, body.helmet);
       return 'error' in r ? fail(r.error) : json(200, r);
     }
     const run = path.match(/^\/v1\/runs\/([\w-]+)$/);
     if (method === 'POST' && run) {
-      const r = await app.finishRun(user!, run[1], body.distance, body.fish);
+      const r = await app.finishRun(user!, run[1], body);
       return 'error' in r ? fail(r.error) : json(200, r);
+    }
+    if (method === 'POST' && (path === '/v1/shop/buy' || path === '/v1/shop/equip')) {
+      const r = path.endsWith('buy') ? await app.buy(user!, body.item) : await app.equip(user!, body.item);
+      return 'error' in r ? fail(r.error) : json(200, { user: await app.profile(r.user) });
     }
     if (method === 'GET' && path === '/v1/leaderboard') return json(200, await app.leaderboard(req.query.board, user));
     return json(404, { error: 'not-found' });

@@ -26,11 +26,21 @@ igual, só sem conta e ranking (os botões somem). O jogo fica em `window.gatobu
   Sem senha. A sessão fica no navegador por um ano.
 - **Ranking**: *Hoje* (dia no horário de Brasília), *Geral* e *Desafio* (só as corridas do desafio do dia), pela
   maior distância (peixinhos desempatam). O desafio também conta no *Hoje* e no *Geral*.
-- **Corrida**: com conta, o jogo abre a corrida no servidor ao começar (`POST /v1/runs`) e fecha no fim com a
-  distância e os peixinhos. O servidor recusa distância impossível para o tempo que passou (mesma conta de
-  velocidade do jogo, `maxDistance` em `server/app.ts`) e peixinho demais para a distância. Isso barra o grosso, mas
-  não uma trapaça bem feita (o jogo roda no navegador); para isso seria preciso refazer a corrida no servidor a
-  partir de um seed e dos comandos, como a Retrucada faz com as partidas.
+- **Corrida conferida**: com conta, o jogo abre a corrida no servidor ao começar (`POST /v1/runs`), que sorteia a
+  semente do percurso (no desafio, a do dia). No fim o jogo manda só os comandos (passo e gesto) e o servidor
+  **refaz a corrida** com a mesma `Sim` do jogo (`src/sim.ts`): vale a distância e os peixinhos que deram lá, não o
+  que o navegador disse. Corrida com mais passos do que o tempo que passou (acelerada) ou com comandos que não
+  fecham é recusada. Sem resposta do servidor em 2,5 s, a corrida sai fora do ranking.
+- **Missões do dia**: três por dia, as mesmas para todo mundo (`src/missions.ts`). Com conta, cada missão cumprida
+  dá peixinhos de prêmio (contados no servidor, a partir da corrida refeita); sem conta, o andamento fica no
+  navegador, sem prêmio.
+- **Lojinha**: enfeites (lenço, lente dos óculos, chapéu, cor do urubu) comprados com os peixinhos pegos mais os
+  prêmios (`src/shop.ts`). Só com conta: o saldo e o que já é seu ficam no servidor, e a compra confere que ninguém
+  gastou o mesmo peixinho ao mesmo tempo.
+  Também vende o **capacete** (150 peixinhos, guarda até 3): com algum guardado, o menu e o fim da corrida mostram
+  "De capacete", e a corrida começa com ele. O servidor gasta o capacete quando a corrida abre e refaz a corrida
+  com ele.
+- **Dias seguidos** no desafio do dia: com conta, no servidor; sem conta, no navegador.
 
 ### Email de login
 
@@ -72,15 +82,17 @@ Ao lançar, ele sobe o `package.json`, cria a tag `v0.x.y` e o Release no GitHub
 | Tecla | Toque | O que faz |
 |---|---|---|
 | ← → (A D) | arrastar para o lado | troca de faixa |
-| ↑ (W, espaço) | arrastar para cima | sobe: passa por cima de kombi, barraca de feira, carrinho de pipoca, caçamba |
+| ↑ (W, espaço) | arrastar para cima | sobe: passa por cima de kombi, barraca de feira, carrinho de pipoca, caçamba, moto, bicicleta, carro de som |
 | ↓ (S) | arrastar para baixo | rasante: passa por baixo de varal de lençol e faixa de pano |
 | Esc, P | botão ⏸ | pausa |
 
-- **Ônibus** só desviando de faixa. Ônibus e kombis às vezes vêm andando na sua direção.
+- **Ônibus** só desviando de faixa. Ônibus, kombis, motos de entregador, bicicletas e carros de som às vezes vêm
+  andando na sua direção (os três novos aparecem mais conforme a corrida esquenta).
 - Bater de frente acaba a corrida. Esbarrar de lado (trocando de faixa para cima de algo) devolve você para a faixa
   de antes e dá um susto; outro esbarrão nos 7 segundos seguintes acaba a corrida.
 - **Peixinhos** contam pontos. A **lata de sardinha** é um ímã: puxa os peixinhos por 10 segundos. O **capacete**
-  aguenta uma batida (de frente ou de lado) e fica até ser usado.
+  aguenta uma batida (de frente ou de lado) e fica até ser usado. No percurso ele é raro: nunca antes de 110
+  fileiras (uns 3,5 km) nem a menos de 110 fileiras do anterior.
 - A velocidade sobe de 14 para 32 nos primeiros 2,5 minutos e depois continua subindo devagar. Os primeiros 260 m
   são o aquecimento: uma coisa por fileira, nada andando e mais espaço entre as fileiras.
 - **Primeira corrida**: três fileiras de tutorial (ônibus no meio, três barracas, três varais). A dica aparece na
@@ -88,34 +100,54 @@ Ao lançar, ele sobe o `package.json`, cria a tag `v0.x.y` e o Release no GitHub
   (`gatobu:tutorial` no `localStorage`).
 - **Desafio do dia**: o mesmo percurso para todo mundo no dia (semente tirada da data de Brasília), com ranking
   próprio. O melhor do dia neste navegador aparece no botão do menu.
-- **Compartilhar**, no fim da corrida: abre o menu de compartilhar do aparelho com os metros e o link (onde não
-  tem, copia o texto). No Android o celular vibra no esbarrão e na batida.
+- **Fases**: *Bairro* e *Praia* (avenida beira-mar: prédios de um lado; calçadão de ondas, coqueiros, quiosques,
+  guarda-sóis e o mar do outro). A corrida é a mesma; muda o cenário e a cara de alguns obstáculos (barraca de coco,
+  carrinho de sorvete, carreta de cadeiras, varal de cangas, faixa de praia).
+- **Hora do dia**: entardecer (17h às 19h) e noite pela hora de Brasília, com os postes e faróis acesos; chuva em
+  algumas corridas. Só desenho: não muda a corrida.
+- **Compartilhar**, no fim da corrida: o cupom vira imagem (1080 × 1350) e vai pelo menu de compartilhar do aparelho
+  (`src/share.ts`); onde não dá imagem, vai o texto, e onde não tem menu, copia. No Android o celular vibra no
+  esbarrão, na batida e na missão cumprida.
+- **Ajustes**: botões ← ↑ ↓ → na tela (para quem não quer arrastar), menos movimento (sem tremer nem piscar; liga
+  sozinho com o "reduzir movimento" do sistema), céu conforme a hora e chuva.
+- **App**: dá para instalar na tela inicial e abre sem internet (`public/sw.js`; sem rede somem só conta e ranking).
 - O recorde (metros e peixinhos) fica no navegador.
 
 ## Estrutura
 
 - `src/rules.ts` — regras puras, sem three.js: a velocidade (`speedAt`, `distanceAt`, `timeAt`), o sorteio com
-  semente (o desafio do dia) e o `Course`, que planeja cada fileira (o que vai em cada faixa, o que anda, peixinhos,
-  poderes, tutorial e aquecimento). Tudo depende só da semente e da distância, nunca do tempo de cada quadro.
-  O servidor usa a mesma conta de velocidade para conferir as corridas.
-- `src/game.ts` — o jogo: o urubu fica parado em z = 0 e o bairro (grupo `world`) anda para +z. Gera prédios,
-  postes e calçada dos dois lados, monta as fileiras que o `Course` planeja, os peixinhos, colisão, dicas e câmera.
-- `src/rider.ts` — o gato e o urubu, com as asas, o rabo e o lenço animados.
+  semente (o desafio do dia), o tamanho de cada obstáculo para a colisão (`DIMS`) e o `Course`, que planeja cada
+  fileira (o que vai em cada faixa, o que anda, peixinhos, poderes, tutorial e aquecimento).
+- `src/sim.ts` — a corrida sem desenho, em passos fixos de 1/60 s: voo, fileiras, peixinhos, poderes, colisão e
+  dicas. O jogo roda e desenha; o servidor roda de novo (`replay`) para conferir. Só conta que sai igual em todo
+  motor de JavaScript (+ − × ÷ e raiz; o `e^-x` é por série, o arco dos peixinhos é tabela).
+- `src/game.ts` — o jogo na tela: o urubu fica parado em z = 0 e a rua (grupo `world`) anda para +z. Desenha o
+  que a `Sim` decide (com o scroll interpolado entre os passos), mais o cenário do tema, a câmera (que dá a volta
+  por fora do urubu ao sair do menu), a hora do dia e a chuva.
+- `src/themes.ts` — as fases: o que vai dos lados da rua, chão, morros e a cara dos obstáculos. `src/beach.ts` tem
+  as peças da praia.
+- `src/shop.ts`, `src/missions.ts` — catálogo da lojinha e missões/dias seguidos, usados pelo jogo e pelo servidor.
+- `src/panels.ts` — janelas de missões, lojinha e ajustes. `src/share.ts` — a imagem do cupom.
+  `src/paper.ts` — o papel da tela (fora de `textures.ts` para o menu abrir antes do three.js).
+- `src/rider.ts` — o gato e o urubu, com as asas, o rabo e o lenço animados, nas cores do visual da lojinha e com
+  o chapéu (boné, palha, coroa).
 - `src/shapes.ts` — as formas com que os dois são modelados (as mesmas dos personagens da Retrucada): seção que
   anda por um caminho mudando de tamanho, membro dobrado com a quina redonda e superfície dada por função.
 - `src/props.ts` — tudo o que aparece na rua: prédios, poste e fiação, árvore, orelhão, mesa de bar, lixeira,
   bandeirinhas, os obstáculos, peixinho, lata, capacete, nuvem, pipa e morro. No fim, `pooled`: protótipos prontos que são clonados.
 - `src/textures.ts` — texturas desenhadas em canvas: asfalto, calçada, fachadas (porta de aço, letreiro, janela com
-  grade, laje de tijolinho), toldo, faixa, lençol, letreiro do ônibus, e o papel da tela. Os nomes das lojas ficam em `SHOPS`.
+  grade, laje de tijolinho), toldo, faixa, lençol e letreiro do ônibus. Os nomes das lojas ficam em `SHOPS`.
 - `src/toon.ts` — cel shading e contorno (igual aos irmãos), mais `bake`/`compact`: juntam as pecinhas de cada objeto
   numa malha só (as de cor chapada com cor por vértice), o que deixa a cena em poucas centenas de desenhos por quadro.
 - `src/audio.ts` — efeitos e um batuque de samba feitos na hora com Web Audio (sem arquivos de som).
 - `src/main.ts` — telas, placar, teclado e toque (arrastar em qualquer lugar da tela, menos nos botões),
   compartilhar e vibração.
 - `src/analytics.ts` — eventos no Pegada: `jogo_carregado` (com o tempo até abrir), `corrida_iniciada`,
-  `corrida_terminada` (com obstáculo, faixa e altura da batida, modo e tutorial), `tutorial_concluido`,
-  `compartilhou`, `erro_ao_carregar`, mais os da conta.
-- `test/` — testes com `node:test` (`pnpm test`, também no CI antes do build).
+  `corrida_terminada` (com obstáculo, faixa e altura da batida, modo, fase e tutorial), `tutorial_concluido`,
+  `compartilhou`, `missoes_abertas`, `loja_aberta`, `loja_comprou`, `fase_escolhida`, `ajuste_mudou`,
+  `erro_ao_carregar`, mais os da conta.
+- `test/` — testes com `node:test` (`pnpm test`, também no CI antes do build). `test/bot.ts` é um piloto automático
+  que joga de verdade para gerar corridas com comandos (o servidor refaz e confere).
 - `src/account.ts`, `src/net.ts` — janelas de entrar, ranking e conta; conversa com a API.
 - `server/` — API (`api.ts`), contas, corridas e ranking (`app.ts`), armazenamento em memória (dev) ou DynamoDB
   (produção), email de login (`email.ts`), servidor local (`index.ts`) e Lambda (`lambda.ts`).
@@ -135,6 +167,6 @@ objeto novo deve usar `col()` para as cores chapadas e entrar em `pooled`.
 
 ## Próximas fases
 
-A fase de agora é o **bairro**. As próximas (Rio, São Paulo, praia) ficam marcadas como "em breve" no menu. Para
-fazer uma: separar em `props.ts`/`textures.ts` o que é do bairro (lojas, paredes, obstáculos, céu e morros) num tema,
-e deixar `Game` receber o tema.
+Prontas: **bairro** e **praia**. Faltam Rio e São Paulo. Para fazer uma: um `Theme` em `src/themes.ts` (lados da
+rua, chão, morros e, se quiser, outra cara para os obstáculos, com o mesmo tamanho de `DIMS`) e os objetos num
+arquivo próprio, como `src/beach.ts`; depois uma aba nova no cupom do menu (`data-fase`).

@@ -9,12 +9,17 @@ Gerenciador de pacotes: **pnpm**.
 - Textos e personagens: nada ofensivo. O cenário é um bairro comum (comércio, bar, mercadinho), sem estereótipo.
 - Objeto novo na rua: cores chapadas com `col()`, montar uma vez e entrar em `pooled` (`src/props.ts`), senão a
   conta de desenhos por quadro dispara.
-- Obstáculo novo: definir `yMin`/`yMax` para bater com as alturas de voo em `src/game.ts` (`Y_MID`, `Y_UP`, `Y_DOWN`
-  e a caixa `HB`), e conferir que a fileira nunca fecha as três faixas.
+- Obstáculo novo: tamanho em `DIMS` (`src/rules.ts`), batendo com as alturas de voo em `src/sim.ts` (`Y_MID`, `Y_UP`,
+  `Y_DOWN` e a caixa `HB`); o modelo (props ou tema) tem de caber nisso. Conferir que a fileira nunca fecha as três
+  faixas (`pnpm test`).
 - Servidor (`server/`): mesmo desenho da Retrucada (single-table pk/sk, `Store` em memória ou DynamoDB). A velocidade
   do jogo fica em `src/rules.ts` e o servidor usa a mesma conta (`maxDistance = distanceAt`): não duplique.
-- Percurso (`Course` em `src/rules.ts`): sorteie só com o `rand` da semente e pela distância da fileira, nunca com
-  `Math.random` nem com o tempo do quadro, senão o desafio do dia deixa de ser igual para todos. `pnpm test` confere.
+- Corrida (`src/rules.ts`, `src/sim.ts`): o servidor refaz cada corrida com a semente e os comandos. Nada ali pode
+  usar `Math.random`, o tempo do quadro, `Math.exp`/`Math.sin` (variam entre navegadores) nem three.js; sorteio só
+  com o `rand` da semente. Mudou a regra da corrida: as corridas abertas antes do deploy podem ser recusadas.
+  Desenho, som e cenário ficam em `src/game.ts` e nos props, fora da `Sim`.
+- Lojinha e missões (`src/shop.ts`, `src/missions.ts`): o servidor confere preço e posse por esse catálogo; não mude
+  o `id` de um item já vendido.
 - Produção em gatobu.com. O push na `main` lança a versão e faz o deploy (GitHub Actions, `rfoel/gatobu`, privado).
 
 ## Commits e versões

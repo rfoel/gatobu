@@ -64,3 +64,20 @@ test('tutorial: três fileiras com dica, depois o percurso normal', () => {
   assert.deepEqual(hints, ['lado', 'cima', 'baixo', null, null, null]);
   assert.equal(TUTORIAL_ROWS, 3);
 });
+
+test('capacete é raro: nada nos primeiros 2 km e longe um do outro', () => {
+  for (let seed = 1; seed <= 200; seed++) {
+    const c = new Course(makeRng(seed));
+    let d = 75;
+    let last = -Infinity;
+    for (let i = 0; i < 400; i++) {
+      const r = c.next(d);
+      if (r.power === 'capacete') {
+        assert.ok(d > 2000, `semente ${seed}: capacete aos ${Math.round(d)} m`);
+        assert.ok(i - last > 100, `semente ${seed}: dois capacetes a ${i - last} fileiras`);
+        last = i;
+      }
+      d += r.gap;
+    }
+  }
+});

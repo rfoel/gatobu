@@ -16,6 +16,7 @@ function condition(cond?: Cond) {
   if (!cond) return {};
   if ('absent' in cond) return { ConditionExpression: 'attribute_not_exists(pk)' };
   if ('exists' in cond) return { ConditionExpression: 'attribute_exists(pk)' };
+  if (cond.equals === undefined) return { ConditionExpression: 'attribute_not_exists(#cf)', ExpressionAttributeNames: { '#cf': cond.field } };
   return {
     ConditionExpression: '#cf = :cv',
     ExpressionAttributeNames: { '#cf': cond.field },
@@ -52,7 +53,7 @@ export class DynamoStore implements Store {
     return guarded(() => this.db.send(new DeleteCommand({ TableName: this.table, Key: { pk, sk }, ...condition(cond) })));
   }
 
-  async update(pk: string, sk: string, change: { add?: Record<string, number>; set?: Record<string, unknown> }) {
+  async update(pk: string, sk: string, change: { add?: Record<string, number>; set?: Record<string, unknown> }, cond?: Cond) {
     const names: Record<string, string> = {};
     const values: Record<string, unknown> = {};
     const parts: string[] = [];
@@ -68,17 +69,23 @@ export class DynamoStore implements Store {
     });
     if (adds.length) parts.push(`ADD ${adds.join(', ')}`);
     if (sets.length) parts.push(`SET ${sets.join(', ')}`);
-    const r = await this.db.send(
-      new UpdateCommand({
-        TableName: this.table,
-        Key: { pk, sk },
-        UpdateExpression: parts.join(' '),
-        ExpressionAttributeNames: names,
-        ExpressionAttributeValues: values,
-        ReturnValues: 'ALL_NEW',
-      }),
-    );
-    return r.Attributes as Item;
+    const c = condition(cond) as { ConditionExpression?: string; ExpressionAttributeNames?: Record<string, string>; ExpressionAttributeValues?: Record<string, unknown> };
+    let out: Item | null = null;
+    const ok = await guarded(async () => {
+      const r = await this.db.send(
+        new UpdateCommand({
+          TableName: this.table,
+          Key: { pk, sk },
+          UpdateExpression: parts.join(' '),
+          ConditionExpression: c.ConditionExpression,
+          ExpressionAttributeNames: { ...names, ...c.ExpressionAttributeNames },
+          ExpressionAttributeValues: Object.keys({ ...values, ...c.ExpressionAttributeValues }).length ? { ...values, ...c.ExpressionAttributeValues } : undefined,
+          ReturnValues: 'ALL_NEW',
+        }),
+      );
+      out = r.Attributes as Item;
+    });
+    return ok ? out : null;
   }
 
   private async queryAll(input: Omit<QueryCommandInput, 'TableName'>) {

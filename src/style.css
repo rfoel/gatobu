@@ -505,6 +505,9 @@ dialog .link:hover { color: var(--enamel); }
 .fim .link:hover, .entrada .link:hover { color: var(--white); background: rgba(22, 26, 40, 0.75); }
 .entrada .link small { font-family: var(--font-receipt); font-size: 12px; opacity: 0.75; margin-left: 4px; }
 .entrada .link small:empty { display: none; }
+/* largar de capacete: ligado fica amarelo, como a placa do capacete na corrida */
+.link.capacete { font-size: 15px; }
+.link.capacete[aria-pressed='true'], .link.capacete[aria-pressed='true']:hover { background: rgba(217, 154, 30, 0.88); }
 
 /* o jogo não abriu (sem WebGL, navegador velho) */
 .falha {
@@ -520,4 +523,105 @@ dialog .link:hover { color: var(--enamel); }
   line-height: 1.45;
   text-align: center;
   box-shadow: var(--drop);
+}
+
+/* ---------- fases, botões pequenos do menu ---------- */
+.cupom-menu .fases { margin: 8px 0 2px; }
+.cupom-menu .fases button { font-family: var(--font-receipt); font-size: 12px; text-transform: uppercase; color: #2b2a2e; }
+.entrada .mini { display: flex; gap: 6px; margin-top: 10px; }
+.entrada .mini button {
+  flex: 1;
+  border: 0;
+  border-radius: 999px;
+  padding: 9px 4px 10px;
+  background: rgba(22, 26, 40, 0.62);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.2);
+  color: var(--white);
+  font-family: 'Luckiest Guy', var(--font-sign);
+  font-size: 15px;
+  cursor: pointer;
+}
+.entrada .mini button:hover { background: rgba(22, 26, 40, 0.75); }
+.entrada .mini button[hidden] { display: none; }
+
+/* ---------- missões ---------- */
+.missoes { list-style: none; margin: 0; padding: 0; }
+.missoes li { padding: 6px 0 8px; }
+.missoes .row { text-transform: none; font-size: 13px; padding: 0; }
+.missoes .row b { white-space: nowrap; }
+.missoes .barra { height: 8px; margin: 6px 0 3px !important; border: 1.5px solid #2b2a2e; border-radius: 2px; overflow: hidden; }
+.missoes .barra i { display: block; height: 100%; background: var(--enamel); }
+.missoes .andamento { font-size: 10px; opacity: 0.6; }
+.missoes li.feita .barra i { background: #2f9a5f; }
+.missoes li.feita .row span { text-decoration: line-through; opacity: 0.7; }
+
+/* ---------- lojinha ---------- */
+dialog .carteira { justify-content: space-between; font-size: 14px; margin-top: 8px !important; }
+#loja-abas button { padding: 5px 8px 4px; }
+.loja { list-style: none; margin: 0; padding: 0; max-height: min(46vh, 360px); overflow: auto; }
+.loja li { display: grid; grid-template-columns: 22px 1fr auto; gap: 10px; align-items: center; padding: 7px 2px; text-transform: none; }
+.loja li.usando { background: rgba(29, 79, 160, 0.08); }
+.loja .amostra { width: 20px; height: 20px; border-radius: 50%; box-shadow: inset 0 0 0 2px #2b2a2e; }
+.loja .amostra.vazia { background: repeating-linear-gradient(45deg, transparent 0 4px, rgba(43, 42, 46, 0.3) 4px 6px); }
+.loja li b { font-size: 12px; text-transform: uppercase; opacity: 0.7; }
+.loja li button {
+  border: 0;
+  border-radius: 4px;
+  padding: 5px 10px 4px;
+  background: var(--enamel);
+  color: var(--white);
+  font-family: var(--font-receipt);
+  font-size: 12px;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.loja li button:disabled { background: #9a9aa0; cursor: default; }
+.loja.capacete-loja { margin-top: 6px; }
+.loja .amostra.capacete { background: #f2c14e; border-radius: 50% 50% 3px 3px; }
+.loja .nome small { display: block; font-size: 11px; opacity: 0.6; margin-top: 2px; }
+
+/* ---------- ajustes ---------- */
+.opcao { display: flex; gap: 12px; align-items: flex-start; padding: 8px 0; text-transform: none; font-size: 14px; cursor: pointer; }
+.opcao input { width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--enamel); flex: none; }
+.opcao small { display: block; font-size: 11px; opacity: 0.6; margin-top: 2px; }
+
+/* ---------- missões no cupom do fim ---------- */
+#over-missions p { text-transform: none; text-align: center; font-size: 12px; margin-top: 6px !important; }
+
+/* ---------- botões na tela ---------- */
+#pad {
+  position: fixed;
+  left: 50%;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  gap: 10px;
+}
+#pad button {
+  width: 64px;
+  height: 64px;
+  border: 0;
+  border-radius: 12px;
+  background: rgba(29, 79, 160, 0.78);
+  box-shadow: var(--plate-edge), var(--drop);
+  color: var(--white);
+  font-size: 28px;
+  cursor: pointer;
+  touch-action: none;
+}
+#pad button:active { transform: translateY(2px); }
+
+/* ---------- menos movimento ---------- */
+html.calmo *, html.calmo *::before, html.calmo *::after { animation-duration: 0.001s !important; animation-iteration-count: 1 !important; transition-duration: 0.001s !important; }
+
+/* celular em pé e baixo (até 700 px): o cupom do menu encolhe para o urubu aparecer em cima */
+@media (max-aspect-ratio: 9/10) and (max-height: 700px) {
+  .cupom-menu .barras, .cupom-menu .cupom-foot, .cupom-menu .touch { display: none !important; }
+  .cupom-menu { padding-top: 12px; padding-bottom: 14px; }
+  .cupom-menu .logo { font-size: 40px; }
+  #menu { padding-bottom: calc(max(12px, env(safe-area-inset-bottom)) + 12px); }
+  .entrada .mini { margin-top: 8px; }
 }
