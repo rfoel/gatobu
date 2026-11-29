@@ -1,5 +1,6 @@
 // Janelas do menu além da conta e do ranking: missões do dia, lojinha e ajustes. O mesmo papel de cupom.
 import { track } from './analytics';
+import { haptic } from './haptics';
 import type { MissionView } from './missions';
 import { ApiError, errorText } from './net';
 import { DEFAULT_LOOK, HELMET, ITEMS, type Look, owns, type Slot, SLOTS } from './shop';
@@ -19,13 +20,15 @@ export interface Settings {
   clock: boolean;
   /** Chuva em algumas corridas. */
   rain: boolean;
+  /** Vibração nos gestos, poderes e batidas. */
+  haptics: boolean;
 }
 
 const SETTINGS_KEY = 'gatobu:ajustes';
 
 export function loadSettings(): Settings {
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const base: Settings = { pad: false, calm, clock: true, rain: true };
+  const base: Settings = { pad: false, calm, clock: true, rain: true, haptics: true };
   try {
     return { ...base, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') };
   } catch {
@@ -35,7 +38,7 @@ export function loadSettings(): Settings {
 
 export function openSettings(cur: Settings, onChange: (s: Settings) => void) {
   const dlg = $<HTMLDialogElement>('dlg-ajustes');
-  for (const key of ['pad', 'calm', 'clock', 'rain'] as const) {
+  for (const key of ['pad', 'calm', 'clock', 'rain', 'haptics'] as const) {
     const box = dlg.querySelector<HTMLInputElement>(`input[name=${key}]`)!;
     box.checked = cur[key];
     box.onchange = () => {
@@ -121,7 +124,10 @@ export function openShop(state: ShopState, act: (kind: 'buy' | 'equip', id: stri
     try {
       state = await act(b.dataset.act as 'buy' | 'equip', b.dataset.id!);
       preview(state.look);
-      if (b.dataset.act === 'buy') track('loja_comprou', { item: b.dataset.id! });
+      if (b.dataset.act === 'buy') {
+        track('loja_comprou', { item: b.dataset.id! });
+        haptic('win');
+      }
       render();
     } catch (err) {
       const el = $('loja-erro');

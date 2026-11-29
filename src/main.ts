@@ -6,6 +6,7 @@ import type { RunRecord, TimeOfDay } from './game';
 import { applyRun, currentStreak, type MissionProgress, nextStreak, type Streak, viewMissions } from './missions';
 import { api, ApiError, errorText, type RunResult } from './net';
 import { loadSettings, openMissions, openSettings, openShop, type Settings, type ShopState } from './panels';
+import { haptic, setHaptics } from './haptics';
 import { paperDataURL } from './paper';
 import { dailySeed, dayKey, type Hint } from './rules';
 import { cardImage } from './share';
@@ -58,14 +59,6 @@ interface DailyBest extends Best {
   day: string;
 }
 
-/** Vibra o celular (Android; no iPhone o navegador não deixa e não acontece nada). */
-function buzz(pattern: number | number[]) {
-  try {
-    navigator.vibrate?.(pattern);
-  } catch {
-    /* sem vibração */
-  }
-}
 
 const withTimeout = <T,>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<never>((_, no) => setTimeout(() => no(new ApiError('offline')), ms))]);
 
@@ -88,6 +81,7 @@ async function fontsReady() {
 async function boot() {
   $('paper').style.backgroundImage = `url(${paperDataURL()})`;
   let settings: Settings = loadSettings();
+  setHaptics(settings.haptics);
   document.documentElement.classList.toggle('calmo', settings.calm);
   const [{ Game, timeOfDayNow }] = await Promise.all([gameModule, fontsReady()]);
   const sound = new Sound();
@@ -191,12 +185,14 @@ async function boot() {
         void p.offsetWidth;
         p.classList.add('pop');
       },
+      onMove: (ok) => haptic(ok ? 'move' : 'blocked'),
+      onPower: () => haptic('power'),
       onStumble() {
-        buzz(40);
+        haptic('stumble');
         toast(['Opa!', 'Eita!', 'Quase!', 'Cuidado!'][Math.floor(Math.random() * 4)]);
       },
       onCrash() {
-        buzz([70, 50, 140]);
+        haptic('crash');
         $('pad').hidden = true;
       },
       onMagnet(left, total) {
@@ -208,7 +204,7 @@ async function boot() {
         if (on) toast('Capacete!');
       },
       onSaved() {
-        buzz(60);
+        haptic('saved');
         toast('Salvou!');
       },
       onHint: showHint,
@@ -216,6 +212,7 @@ async function boot() {
         tutorial = false;
         save(TUTORIAL_KEY, true);
         track('tutorial_concluido');
+        haptic('win');
         toast('Agora é com você!', 1300);
       },
       onOver: over,
@@ -273,6 +270,7 @@ async function boot() {
     const d = new Date();
     $('over-date').textContent = `${d.toLocaleDateString('pt-BR')} ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
     $('over-record').hidden = !isRecord;
+    if (isRecord) setTimeout(() => haptic('win'), 400);
     track('corrida_terminada', {
       metros: stats.distance,
       peixinhos: stats.fish,
@@ -320,7 +318,7 @@ async function boot() {
       show('over-rank-all', r.rank.all, r.best.all);
       show('over-rank-seed', r.rank.seed, r.best.seed);
       showMissionLines(r.completed.map((m) => `missão cumprida: ${m.text.toLowerCase()} · +${m.reward} peixinhos`));
-      if (r.completed.length) buzz([30, 40, 30]);
+      if (r.completed.length) haptic('win');
       void account.refresh().then(showBest);
     } catch (e) {
       note.textContent = errorText(e instanceof ApiError ? e.code : 'error');
@@ -469,6 +467,7 @@ async function boot() {
   $('settings-btn').onclick = () =>
     openSettings(settings, (s) => {
       settings = s;
+      setHaptics(s.haptics);
       document.documentElement.classList.toggle('calmo', s.calm);
       game.reduceMotion = s.calm;
       if (game.phase === 'menu') game.setAmbience(sky(), false);

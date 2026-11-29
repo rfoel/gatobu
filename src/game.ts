@@ -6,7 +6,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import type { Sound } from './audio';
 import * as P from './props';
 import { Rider } from './rider';
-import type { Hint } from './rules';
+import type { Hint, Power } from './rules';
 import type { Look } from './shop';
 import { AHEAD, type Input, LANES, MAGNET_TIME, type RunStats, Sim, type SimObstacle, type SimPickup, STEP, Y_MID } from './sim';
 import { asphalt } from './textures';
@@ -92,6 +92,9 @@ export interface RunRecord {
 
 export interface GameHooks {
   onFish(total: number): void;
+  /** Comando aceito (troca de faixa, sobe, rasante) ou barrado (não dá para ir para lá). */
+  onMove(ok: boolean): void;
+  onPower(kind: Power): void;
   onStumble(): void;
   /** Batida que acaba a corrida (o fim vem 1,3 s depois, em onOver). */
   onCrash(): void;
@@ -493,7 +496,10 @@ export class Game {
         h.onFish(n);
         this.sound.fish();
       },
-      power: () => this.sound.power(),
+      power: (kind) => {
+        this.sound.power();
+        h.onPower(kind);
+      },
       stumble: () => {
         this.shake = 0.35;
         this.sound.bump();
@@ -541,9 +547,11 @@ export class Game {
     if (!s || s.phase !== 'play' || this.paused) return;
     if (s.blocked(c)) {
       this.shake = Math.max(this.shake, 0.08);
+      this.hooks.onMove(false);
       return;
     }
     s.input(c);
+    this.hooks.onMove(true);
     if (c === 'u') this.sound.up();
     else if (c === 'd') this.sound.down();
     else this.sound.whoosh();
