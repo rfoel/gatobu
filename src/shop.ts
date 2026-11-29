@@ -45,10 +45,10 @@ export const ITEMS: Item[] = [
 ];
 
 /**
- * O capacete da lojinha: não é enfeite, é gasto. Fica guardado (até `max`) e cada corrida pode começar com um,
+ * O capacete da lojinha: não é enfeite, é gasto. Compra um (só um por vez) e a próxima corrida já começa com ele,
  * que aguenta uma batida. O servidor desconta quando a corrida abre.
  */
-export const HELMET = { id: 'capacete', name: 'Capacete', price: 150, max: 3 } as const;
+export const HELMET = { id: 'capacete', name: 'Capacete', price: 150, max: 1 } as const;
 
 export type Look = Record<Slot, string>;
 

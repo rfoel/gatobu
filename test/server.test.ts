@@ -144,10 +144,12 @@ test('duas compras ao mesmo tempo não gastam o mesmo peixinho', async () => {
   assert.equal((await app.profile(end)).wallet, 50);
 });
 
-test('capacete da lojinha: compra até o máximo e a corrida começa com ele', async () => {
+test('capacete da lojinha: compra um e a próxima corrida começa com ele', async () => {
   const { app, store, tick, player } = setup();
   const u = await player('a@x.com', 'gata');
-  assert.deepEqual(await app.startRun(u, 'livre', true), { error: 'no-helmet' });
+  const none = await app.startRun(u, 'livre', true);
+  assert.ok('id' in none);
+  assert.equal(none.helmet, false, 'sem capacete comprado, corre sem');
   await store.update(u.pk, u.sk, { add: { fish: HELMET.price * (HELMET.max + 1) } });
   let cur = (await store.get(u.pk, u.sk)) as User;
   for (let i = 0; i < HELMET.max; i++) {

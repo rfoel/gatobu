@@ -74,8 +74,7 @@ export type ErrorCode =
   | 'already-owned'
   | 'not-enough-fish'
   | 'not-owned'
-  | 'helmet-full'
-  | 'no-helmet';
+  | 'helmet-full';
 
 const K = {
   user: (id: string) => ({ pk: `USER#${id}`, sk: 'USER' }),
@@ -246,13 +245,13 @@ export function createApp(b: Backend) {
   async function startRun(user: User, rawMode?: unknown, rawHelmet?: unknown): Promise<{ id: string; day: string; seed: number; helmet: boolean; helmets: number } | { error: ErrorCode }> {
     if (!user.username) return { error: 'need-username' };
     const mode: RunMode = rawMode === 'desafio' ? 'desafio' : 'livre';
-    // de capacete: gasta um agora (a corrida que não fechar perde o capacete, como quem bate)
+    // de capacete: gasta o comprado agora (a corrida que não fechar perde o capacete, como quem bate); se não tem
+    // mais (gastou em outra aba), corre sem
     let helmets = (user.helmets as number | undefined) ?? 0;
-    const helmet = rawHelmet === true;
-    if (helmet) {
+    let helmet = false;
+    if (rawHelmet === true) {
       const r = await useHelmet(user);
-      if (r === null) return { error: 'no-helmet' };
-      helmets = r;
+      if (r !== null) [helmet, helmets] = [true, r];
     }
     const id = randomBytes(16).toString('base64url');
     // o dia do desafio é o do começo: quem começa antes da meia-noite fecha no desafio de ontem
@@ -378,7 +377,7 @@ export function createApp(b: Backend) {
     return { user: r as User };
   }
 
-  /** Compra um capacete para guardar (até HELMET.max). */
+  /** Compra o capacete da próxima corrida (um por vez). */
   async function buyHelmet(user: User, tries: number): Promise<{ user: User } | { error: ErrorCode }> {
     if (((user.helmets as number | undefined) ?? 0) >= HELMET.max) return { error: 'helmet-full' };
     if (wallet(user) < HELMET.price) return { error: 'not-enough-fish' };

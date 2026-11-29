@@ -103,8 +103,8 @@ export function openShop(state: ShopState, act: (kind: 'buy' | 'equip', id: stri
       })
       .join('');
     const full = state.helmets >= HELMET.max;
-    $('loja-capacetes').textContent = state.loggedIn ? `tem ${state.helmets} de ${HELMET.max}` : `guarda até ${HELMET.max}`;
-    $('loja-capacete-acao').innerHTML = !state.loggedIn || full ? `<b>${full ? 'cheio' : `${fmt(HELMET.price)} 🐟`}</b>` : `<button data-act="buy" data-id="${HELMET.id}" ${state.wallet < HELMET.price ? 'disabled' : ''}>${fmt(HELMET.price)} 🐟</button>`;
+    $('loja-capacetes').textContent = full ? 'vai na próxima corrida' : 'aguenta uma batida';
+    $('loja-capacete-acao').innerHTML = !state.loggedIn || full ? `<b>${full ? 'é seu' : `${fmt(HELMET.price)} 🐟`}</b>` : `<button data-act="buy" data-id="${HELMET.id}" ${state.wallet < HELMET.price ? 'disabled' : ''}>${fmt(HELMET.price)} 🐟</button>`;
     $('loja-login').hidden = state.loggedIn;
     $('loja-erro').hidden = true;
   };

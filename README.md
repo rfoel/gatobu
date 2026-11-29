@@ -37,9 +37,8 @@ igual, só sem conta e ranking (os botões somem). O jogo fica em `window.gatobu
 - **Lojinha**: enfeites (lenço, lente dos óculos, chapéu, cor do urubu) comprados com os peixinhos pegos mais os
   prêmios (`src/shop.ts`). Só com conta: o saldo e o que já é seu ficam no servidor, e a compra confere que ninguém
   gastou o mesmo peixinho ao mesmo tempo.
-  Também vende o **capacete** (150 peixinhos, guarda até 3): com algum guardado, o menu e o fim da corrida mostram
-  "De capacete", e a corrida começa com ele. O servidor gasta o capacete quando a corrida abre e refaz a corrida
-  com ele.
+  Também vende o **capacete** (150 peixinhos, um por vez): a próxima corrida já começa com ele. O servidor gasta o
+  capacete quando a corrida abre e refaz a corrida com ele.
 - **Dias seguidos** no desafio do dia: com conta, no servidor; sem conta, no navegador.
 
 ### Email de login

@@ -136,8 +136,7 @@ export function errorText(code: string): string {
       'already-owned': 'Esse já é seu.',
       'not-owned': 'Esse ainda não é seu.',
       'item-unknown': 'Esse item não existe mais.',
-      'helmet-full': 'Já tem o máximo de capacetes guardados.',
-      'no-helmet': 'Acabaram os capacetes.',
+      'helmet-full': 'Você já tem um capacete para a próxima corrida.',
     } as Record<string, string>
   )[code] ?? 'Algo deu errado. Tente de novo.';
 }

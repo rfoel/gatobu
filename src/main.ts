@@ -28,8 +28,6 @@ const MISSIONS_KEY = 'gatobu:missoes';
 const STREAK_KEY = 'gatobu:sequencia';
 const THEME_KEY = 'gatobu:fase';
 const LOOK_KEY = 'gatobu:visual';
-/** Largar de capacete quando tiver algum guardado (a pessoa liga e desliga no menu). */
-const HELMET_KEY = 'gatobu:capacete';
 
 type Mode = 'livre' | 'desafio';
 
@@ -112,27 +110,10 @@ async function boot() {
     const daily = dailyBest();
     const streak = streakNow();
     $('daily-best').textContent = [daily ? `${fmt(daily.distance)} m` : '', streak > 1 ? `${streak} dias` : ''].filter(Boolean).map((t) => `· ${t}`).join(' ');
-    renderHelmet();
   };
 
-  // ---------- capacete da lojinha ----------
-  let helmetOn = load<boolean>(HELMET_KEY) ?? true;
-  /** Capacetes guardados na conta (sem conta, nenhum). */
+  /** Capacete comprado na lojinha (sem conta, nenhum): a próxima corrida começa com ele. */
   const helmetsLeft = () => (account.ranked ? (account.user?.helmets ?? 0) : 0);
-  function renderHelmet() {
-    const n = helmetsLeft();
-    for (const b of document.querySelectorAll<HTMLButtonElement>('[data-helmet]')) {
-      b.hidden = n <= 0;
-      b.setAttribute('aria-pressed', String(helmetOn));
-      b.innerHTML = `${helmetOn ? 'De capacete' : 'Sem capacete'} <small>· tem ${n}</small>`;
-    }
-  }
-  for (const b of document.querySelectorAll<HTMLButtonElement>('[data-helmet]'))
-    b.onclick = () => {
-      helmetOn = !helmetOn;
-      save(HELMET_KEY, helmetOn);
-      renderHelmet();
-    };
 
   // ---------- visual (lojinha) ----------
   const allIds = ITEMS.map((i) => i.id);
@@ -397,7 +378,7 @@ async function boot() {
     if (account.ranked) {
       busy(true);
       try {
-        const r = await withTimeout(api.startRun(m, helmetOn && helmetsLeft() > 0), 2500);
+        const r = await withTimeout(api.startRun(m, helmetsLeft() > 0), 2500);
         runId = r.id;
         seed = r.seed;
         runDay = r.day;
@@ -418,7 +399,6 @@ async function boot() {
     $('pad').hidden = !settings.pad;
     game.setAmbience(sky(), settings.rain && Math.random() < 0.18);
     game.start({ seed, tutorial, helmet });
-    renderHelmet();
     starting = false;
   };
   const pause = (on: boolean) => {
@@ -480,7 +460,6 @@ async function boot() {
       async (kind, id) => {
         const r = kind === 'buy' ? await api.buy(id) : await api.equip(id);
         account.user = r.user;
-        renderHelmet();
         return shopState();
       },
       setLook,
