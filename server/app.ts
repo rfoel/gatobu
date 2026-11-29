@@ -7,11 +7,15 @@
 //   nome        NAME#<minúsculo>       NAME     userId (nome único)
 //   login       LOGIN#<email>          LOGIN    codeHash, attempts, sentAt, expiresAt (código de 10 min)
 //   sessão      SESSION#<hash>         SESSION  userId, expiresAt (o token em si fica só no navegador)
-//   corrida     RUN#<id>               RUN      userId, startedAt, expiresAt (aberta no começo, fechada no fim)
+//   corrida     RUN#<id>               RUN      userId, startedAt, expiresAt, mode, day (aberta no começo, fechada no fim)
 //   recorde     BEST#<userId>          ALL      lb = "ALL", rating, distance, fish, username, at
 //   do dia      BEST#<userId>          DAY#<data>  lb = "DAY#<data>", rating, …, expiresAt (some em 8 dias)
+//   desafio     BEST#<userId>          SEED#<data> lb = "SEED#<data>", rating, …, expiresAt (desafio do dia, mesmo percurso)
 // Itens com lb + rating entram no índice Leaderboard (ver sst.config.ts).
 import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
+import { dayKey, distanceAt } from '../src/rules';
+
+export { dayKey };
 
 export interface Item {
   pk: string;
@@ -99,20 +103,14 @@ export function validUsername(n: unknown): n is string {
   return typeof n === 'string' && /^[A-Za-z0-9_.]{3,16}$/.test(n);
 }
 
-/** Dia do ranking diário, no horário de Brasília. */
-export function dayKey(ms: number): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(ms);
-}
-
 /**
- * Maior distância possível voando `t` segundos, pela mesma conta de velocidade do jogo (src/game.ts):
- * 14 → 32 nos primeiros 150 s, depois +0,03 por segundo. Serve para recusar corrida impossível.
+ * Maior distância possível voando `t` segundos: a mesma conta de velocidade do jogo (src/rules.ts), então
+ * mudar a velocidade lá já vale aqui. Serve para recusar corrida impossível.
  */
-export function maxDistance(t: number): number {
-  const a = Math.min(t, 150);
-  const b = Math.max(0, t - 150);
-  return 14 * t + (18 * a * a) / 300 + 18 * b + 0.015 * b * b;
-}
+export const maxDistance = distanceAt;
+
+export type RunMode = 'livre' | 'desafio';
+export type Board = 'day' | 'all' | 'seed';
 
 /** Nota do ranking: distância e, no empate, peixinhos. */
 const rating = (distance: number, fish: number) => distance * 1000 + Math.min(fish, 999);
@@ -213,11 +211,14 @@ export function createApp(b: Backend) {
   // ---------- corridas ----------
 
   /** Abre uma corrida: o servidor guarda a hora para conferir a distância no fim. */
-  async function startRun(user: User): Promise<{ id: string } | { error: ErrorCode }> {
+  async function startRun(user: User, rawMode?: unknown): Promise<{ id: string; day: string } | { error: ErrorCode }> {
     if (!user.username) return { error: 'need-username' };
+    const mode: RunMode = rawMode === 'desafio' ? 'desafio' : 'livre';
     const id = randomBytes(16).toString('base64url');
-    await store.put({ ...K.run(id), userId: user.id, startedAt: now(), expiresAt: ttl(now(), RUN_TTL) });
-    return { id };
+    // o dia do desafio é o do começo: quem começa antes da meia-noite fecha no desafio de ontem
+    const day = dayKey(now());
+    await store.put({ ...K.run(id), userId: user.id, startedAt: now(), expiresAt: ttl(now(), RUN_TTL), mode, day });
+    return { id, day };
   }
 
   /** Fecha a corrida: confere, soma nas estatísticas e atualiza os recordes (geral e do dia). */
@@ -226,7 +227,7 @@ export function createApp(b: Backend) {
     rawId: unknown,
     rawDistance: unknown,
     rawFish: unknown,
-  ): Promise<{ best: { all: boolean; day: boolean }; rank: { all: number | null; day: number | null } } | { error: ErrorCode }> {
+  ): Promise<{ best: { all: boolean; day: boolean; seed: boolean }; rank: { all: number | null; day: number | null; seed: number | null } } | { error: ErrorCode }> {
     if (typeof rawId !== 'string' || !RUN_RE.test(rawId)) return { error: 'run-unknown' };
     const key = K.run(rawId);
     const run = await store.get(key.pk, key.sk);
@@ -244,19 +245,25 @@ export function createApp(b: Backend) {
     const r = rating(distance, fish);
     const day = dayKey(now());
     const entry = { distance, fish, username: user.username, at: now(), rating: r };
-    const best = { all: false, day: false };
-    for (const [board, sk, extra] of [
-      ['ALL', 'ALL', {}],
-      [`DAY#${day}`, `DAY#${day}`, { expiresAt: ttl(now(), 8 * DAY) }],
-    ] as const) {
-      const k = K.best(user.id, sk);
+    const seedBoard = run!.mode === 'desafio' ? `SEED#${run!.day as string}` : null;
+    const best = { all: false, day: false, seed: false };
+    const boards: [keyof typeof best, string, object][] = [
+      ['all', 'ALL', {}],
+      ['day', `DAY#${day}`, { expiresAt: ttl(now(), 8 * DAY) }],
+    ];
+    if (seedBoard) boards.push(['seed', seedBoard, { expiresAt: ttl(now(), 8 * DAY) }]);
+    for (const [name, board, extra] of boards) {
+      const k = K.best(user.id, board);
       const prev = await store.get(k.pk, k.sk);
       if (!prev || (prev.rating as number) < r) {
         await store.put({ ...k, lb: board, ...entry, ...extra });
-        best[board === 'ALL' ? 'all' : 'day'] = true;
+        best[name] = true;
       }
     }
-    return { best, rank: { all: await rankOf(user, 'ALL'), day: await rankOf(user, `DAY#${day}`) } };
+    return {
+      best,
+      rank: { all: await rankOf(user, 'ALL'), day: await rankOf(user, `DAY#${day}`), seed: seedBoard ? await rankOf(user, seedBoard) : null },
+    };
   }
 
   async function rankOf(user: User, board: string): Promise<number | null> {
@@ -265,11 +272,11 @@ export function createApp(b: Backend) {
     return (await store.countAbove(it.rating as number, board)) + 1;
   }
 
-  /** Ranking (hoje ou geral): os primeiros e, se a pessoa estiver fora deles, a posição dela. */
-  async function leaderboard(which: unknown, user: User | null, limit = 50): Promise<{ board: 'day' | 'all'; day: string; entries: BoardEntry[]; me: BoardEntry | null }> {
-    const kind = which === 'all' ? 'all' : 'day';
+  /** Ranking (hoje, geral ou desafio do dia): os primeiros e, se a pessoa estiver fora deles, a posição dela. */
+  async function leaderboard(which: unknown, user: User | null, limit = 50): Promise<{ board: Board; day: string; entries: BoardEntry[]; me: BoardEntry | null }> {
+    const kind: Board = which === 'all' ? 'all' : which === 'seed' ? 'seed' : 'day';
     const day = dayKey(now());
-    const board = kind === 'all' ? 'ALL' : `DAY#${day}`;
+    const board = kind === 'all' ? 'ALL' : kind === 'seed' ? `SEED#${day}` : `DAY#${day}`;
     const top = await store.topRated(limit, board);
     const entries: BoardEntry[] = top.map((it, i) => ({
       rank: i + 1,

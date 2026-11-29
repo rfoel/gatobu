@@ -1,6 +1,6 @@
 // Conta e ranking no navegador: as janelas de entrar (email → código → nome), do ranking e da conta.
 import { track } from './analytics';
-import { api, ApiError, type Board, errorText, type Profile } from './net';
+import { api, ApiError, type Board, type BoardKind, errorText, type Profile } from './net';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -11,7 +11,7 @@ export class Account {
   online = false;
   user: Profile | null = null;
   private afterLogin: (() => void) | null = null;
-  private board: 'day' | 'all' = 'day';
+  private board: BoardKind = 'day';
 
   constructor(private onChange: () => void) {
     for (const d of document.querySelectorAll('dialog')) {
@@ -139,19 +139,19 @@ export class Account {
 
   private wireRanking() {
     for (const tab of document.querySelectorAll<HTMLButtonElement>('#dlg-ranking [data-board]'))
-      tab.onclick = () => this.loadBoard(tab.dataset.board as 'day' | 'all');
+      tab.onclick = () => this.loadBoard(tab.dataset.board as BoardKind);
     $('ranking-login').onclick = () => {
       $<HTMLDialogElement>('dlg-ranking').close();
       this.openLogin(() => this.openRanking(this.board));
     };
   }
 
-  openRanking(board: 'day' | 'all' = 'day') {
+  openRanking(board: BoardKind = 'day') {
     $<HTMLDialogElement>('dlg-ranking').showModal();
     void this.loadBoard(board);
   }
 
-  private async loadBoard(board: 'day' | 'all') {
+  private async loadBoard(board: BoardKind) {
     this.board = board;
     for (const tab of document.querySelectorAll<HTMLButtonElement>('#dlg-ranking [data-board]')) tab.setAttribute('aria-selected', String(tab.dataset.board === board));
     const list = $('ranking-list');
@@ -173,7 +173,9 @@ export class Account {
               `<li class="${e.me ? 'me' : ''}"><span class="pos">${String(e.rank).padStart(2, '0')}</span><span class="nome">${esc(e.username)}</span><span class="pontos"></span><span class="dist">${fmt(e.distance)}</span></li>`,
           )
           .join('')
-      : `<li class="vazio">${board === 'day' ? 'Ninguém voou hoje ainda. Seja o primeiro!' : 'Ninguém no ranking ainda.'}</li>`;
+      : `<li class="vazio">${
+          board === 'day' ? 'Ninguém voou hoje ainda. Seja o primeiro!' : board === 'seed' ? 'Ninguém fez o desafio de hoje ainda. Seja o primeiro!' : 'Ninguém no ranking ainda.'
+        }</li>`;
     const me = data.me;
     if (me && !data.entries.some((e) => e.me)) {
       $('ranking-me').innerHTML = `<span>Você</span><b>#${me.rank} · ${fmt(me.distance)} m</b>`;

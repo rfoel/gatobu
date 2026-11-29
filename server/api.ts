@@ -6,9 +6,9 @@
 //   POST /v1/login       {email,code}→ { session, user }
 //   POST /v1/logout
 //   POST /v1/username    {name}      → { user }              uma vez só
-//   POST /v1/runs                    → { id }                abre uma corrida
+//   POST /v1/runs        {mode?}     → { id, day }           abre uma corrida (mode "desafio" = desafio do dia)
 //   POST /v1/runs/<id>   {distance,fish} → { best, rank }    fecha a corrida
-//   GET  /v1/leaderboard?board=day|all   → { entries, me }
+//   GET  /v1/leaderboard?board=day|all|seed → { entries, me }
 import type { App } from './app';
 
 export interface HttpIn {
@@ -77,7 +77,7 @@ export function createApi(app: App) {
       return 'error' in r ? fail(r.error) : json(200, { user: await app.profile(r.user) });
     }
     if (method === 'POST' && path === '/v1/runs') {
-      const r = await app.startRun(user!);
+      const r = await app.startRun(user!, body.mode);
       return 'error' in r ? fail(r.error) : json(200, r);
     }
     const run = path.match(/^\/v1\/runs\/([\w-]+)$/);

@@ -8,6 +8,7 @@
     "dev:client": "vite",
     "server": "DEV_LOGIN_CODES=1 tsx watch server/index.ts",
     "build": "tsc -p . && tsc -p server && vite build",
+    "test": "tsx --test test/*.test.ts",
     "build:web": "vite build",
     "preview": "vite preview",
     "deploy": "sst deploy --stage production",

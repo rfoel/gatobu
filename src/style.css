@@ -125,12 +125,17 @@ button { font-family: inherit; color: inherit; }
 .sinal svg { width: 22px; height: 22px; fill: var(--white); }
 .sinal:active { transform: translateY(2px); }
 
-#magnet {
+#powers {
   position: fixed;
   top: calc(max(12px, env(safe-area-inset-top)) + 64px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 5;
+  display: flex;
+  gap: 8px;
+  pointer-events: none;
+}
+#magnet, #shield {
   width: 120px;
   padding: 7px 12px 9px;
   font-family: var(--font-sign);
@@ -138,6 +143,7 @@ button { font-family: inherit; color: inherit; }
   text-transform: uppercase;
   text-align: center;
 }
+#shield { padding-bottom: 7px; background: #d99a1e; box-shadow: inset 0 0 0 3px #d99a1e, inset 0 0 0 5px var(--white), 0 0 0 2px var(--ink), var(--drop); }
 #magnet i { display: block; height: 5px; background: rgba(255, 255, 255, 0.25); border-radius: 3px; margin-top: 4px; overflow: hidden; }
 #magnet b { display: block; height: 100%; background: var(--white); width: 100%; }
 
@@ -160,6 +166,34 @@ button { font-family: inherit; color: inherit; }
   transition: opacity 0.15s, transform 0.3s var(--bounce);
 }
 #toast.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+
+/* dica do tutorial: seta que pula na direção do gesto e o texto embaixo */
+#hint {
+  position: fixed;
+  left: 50%;
+  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 14vh);
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  color: var(--white);
+  font-family: var(--font-sign);
+  text-transform: uppercase;
+  -webkit-text-stroke: 2px var(--ink);
+  paint-order: stroke fill;
+  text-shadow: 0 3px 0 var(--ink);
+  animation: dica 0.25s var(--bounce);
+}
+@keyframes dica { from { transform: translate(-50%, 18px); opacity: 0; } }
+#hint b { font-weight: 400; font-size: clamp(20px, 4.6vw, 34px); white-space: nowrap; }
+#hint .seta { font-size: clamp(44px, 10vw, 72px); line-height: 1; animation: aponta 0.7s ease-in-out infinite; }
+#hint[data-hint='cima'] .seta { --dx: 0; --dy: -14px; }
+#hint[data-hint='baixo'] .seta { --dx: 0; --dy: 14px; }
+#hint[data-hint='lado'] .seta { --dx: 14px; --dy: 0; }
+@keyframes aponta { 50% { transform: translate(var(--dx), var(--dy)); } }
 
 /* ---------- telas ---------- */
 .screen {
@@ -449,7 +483,7 @@ dialog .link:hover { color: var(--enamel); }
   .sinal { width: 42px; }
   .peixe b, .dist b { font-size: 20px; }
   .dist { min-width: 96px; padding: 0 14px; }
-  #magnet { top: calc(max(12px, env(safe-area-inset-top)) + 54px); }
+  #powers { top: calc(max(12px, env(safe-area-inset-top)) + 54px); }
 }
 
 /* links das telas de pausa e de fim: ficam em cima da cena, então viram pílulas de vidro escuro (legíveis em
@@ -469,3 +503,21 @@ dialog .link:hover { color: var(--enamel); }
   font-size: 18px;
 }
 .fim .link:hover, .entrada .link:hover { color: var(--white); background: rgba(22, 26, 40, 0.75); }
+.entrada .link small { font-family: var(--font-receipt); font-size: 12px; opacity: 0.75; margin-left: 4px; }
+.entrada .link small:empty { display: none; }
+
+/* o jogo não abriu (sem WebGL, navegador velho) */
+.falha {
+  position: fixed;
+  inset: auto 16px 40% 16px;
+  z-index: 20;
+  margin: 0 auto;
+  max-width: 340px;
+  padding: 18px;
+  background: var(--receipt);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.45;
+  text-align: center;
+  box-shadow: var(--drop);
+}

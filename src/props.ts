@@ -668,6 +668,26 @@ export function sardineCan(): THREE.Object3D {
   return g;
 }
 
+/** Capacete de obra: aguenta uma batida. */
+export function helmet(): THREE.Object3D {
+  const g = new THREE.Group();
+  const yellow = col(0xf2c14e);
+  const dome = mesh(cached('helmet', () => new THREE.SphereGeometry(0.36, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2)), yellow, false);
+  g.add(dome);
+  const brim = mesh(cyl(0.5, 0.5, 0.05, 18), yellow, false);
+  brim.position.y = 0.01;
+  brim.scale.set(1, 1, 0.9);
+  g.add(brim);
+  const ridge = mesh(box(0.1, 0.08, 0.66), col(0xe0a92e), false);
+  ridge.position.y = 0.33;
+  g.add(ridge);
+  g.rotation.x = -0.25;
+  g.scale.setScalar(1.3);
+  const root = new THREE.Group();
+  root.add(g);
+  return bake(root, OUT_THIN, false);
+}
+
 /** Halo em volta de um objeto (sprite aditivo). */
 let glowTex: THREE.Texture | null = null;
 export function glow(color = 0xfff0b0, size = 1.4): THREE.Sprite {
@@ -788,6 +808,7 @@ export const pooled = {
   flags: (width: number) => proto(`flags${width}`, 2, () => flags(width)),
   fish: () => proto('fish', 1, fish),
   can: () => proto('can', 1, sardineCan),
+  helmet: () => proto('helmet', 1, helmet),
   obstacle(kind: ObstacleKind): ObstacleModel {
     const variety = { kombi: 6, onibus: 4, barraca: 5, carrinho: 2, cacamba: 3, varal: 6, faixa: 6 }[kind];
     const o = proto(kind, variety, () => {

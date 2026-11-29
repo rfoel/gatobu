@@ -11,8 +11,10 @@ Gerenciador de pacotes: **pnpm**.
   conta de desenhos por quadro dispara.
 - Obstáculo novo: definir `yMin`/`yMax` para bater com as alturas de voo em `src/game.ts` (`Y_MID`, `Y_UP`, `Y_DOWN`
   e a caixa `HB`), e conferir que a fileira nunca fecha as três faixas.
-- Servidor (`server/`): mesmo desenho da Retrucada (single-table pk/sk, `Store` em memória ou DynamoDB). Mudou a
-  velocidade do jogo em `src/game.ts`: ajuste `maxDistance` em `server/app.ts`, senão corridas boas são recusadas.
+- Servidor (`server/`): mesmo desenho da Retrucada (single-table pk/sk, `Store` em memória ou DynamoDB). A velocidade
+  do jogo fica em `src/rules.ts` e o servidor usa a mesma conta (`maxDistance = distanceAt`): não duplique.
+- Percurso (`Course` em `src/rules.ts`): sorteie só com o `rand` da semente e pela distância da fileira, nunca com
+  `Math.random` nem com o tempo do quadro, senão o desafio do dia deixa de ser igual para todos. `pnpm test` confere.
 - Produção em gatobu.com. O push na `main` lança a versão e faz o deploy (GitHub Actions, `rfoel/gatobu`, privado).
 
 ## Commits e versões

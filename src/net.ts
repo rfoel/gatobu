@@ -19,15 +19,17 @@ export interface BoardEntry {
   fish: number;
   me?: boolean;
 }
+export type BoardKind = 'day' | 'all' | 'seed';
 export interface Board {
-  board: 'day' | 'all';
+  board: BoardKind;
   day: string;
   entries: BoardEntry[];
   me: BoardEntry | null;
 }
 export interface RunResult {
-  best: { all: boolean; day: boolean };
-  rank: { all: number | null; day: number | null };
+  best: { all: boolean; day: boolean; seed: boolean };
+  /** seed: posição no desafio do dia (null se a corrida não era do desafio). */
+  rank: { all: number | null; day: number | null; seed: number | null };
 }
 
 export class ApiError extends Error {
@@ -87,9 +89,9 @@ export const api = {
     setSession(null);
   },
   setUsername: (name: string) => call<{ user: Profile }>('POST', '/v1/username', { name }),
-  startRun: () => call<{ id: string }>('POST', '/v1/runs'),
+  startRun: (mode: 'livre' | 'desafio') => call<{ id: string; day: string }>('POST', '/v1/runs', { mode }),
   finishRun: (id: string, distance: number, fish: number) => call<RunResult>('POST', `/v1/runs/${id}`, { distance, fish }),
-  leaderboard: (board: 'day' | 'all') => call<Board>('GET', `/v1/leaderboard?board=${board}`),
+  leaderboard: (board: BoardKind) => call<Board>('GET', `/v1/leaderboard?board=${board}`),
   forget: () => setSession(null),
 };
 

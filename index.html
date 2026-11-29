@@ -57,11 +57,17 @@
       </div>
     </header>
 
-    <div id="magnet" class="placa" hidden>
-      <span>Ímã</span>
-      <i><b id="magnet-bar"></b></i>
+    <!-- poderes ativos: ímã (com o tempo) e capacete (até a próxima batida) -->
+    <div id="powers">
+      <div id="magnet" class="placa" hidden>
+        <span>Ímã</span>
+        <i><b id="magnet-bar"></b></i>
+      </div>
+      <div id="shield" class="placa" hidden><span>Capacete</span></div>
     </div>
     <div id="toast" aria-live="polite"></div>
+    <!-- tutorial da primeira corrida: o gesto que passa pela fileira que vem chegando -->
+    <div id="hint" aria-live="polite" hidden><span class="seta" id="hint-arrow"></span><b id="hint-text"></b></div>
 
     <!-- menu: tela de título sobre a cena, num painel de vidro escuro -->
     <section id="menu" class="screen">
@@ -88,6 +94,7 @@
           <p class="cupom-foot">boa viagem</p>
         </div>
         <button class="botao" id="play">Voar</button>
+        <button class="link" id="daily-btn">Desafio do dia <small id="daily-best"></small></button>
         <button class="link" id="ranking-btn" hidden>Ranking</button>
       </div>
     </section>
@@ -134,6 +141,7 @@
       <div class="abas" role="tablist">
         <button role="tab" data-board="day" aria-selected="true">Hoje</button>
         <button role="tab" data-board="all" aria-selected="false">Geral</button>
+        <button role="tab" data-board="seed" aria-selected="false">Desafio</button>
       </div>
       <p class="cupom-line">--------------------------------</p>
       <p class="cabecalho"><span>#</span><span>Nome</span><span>Metros</span></p>
@@ -180,7 +188,7 @@
     <section id="over" class="screen" hidden>
       <div class="fim">
         <div class="cupom">
-          <p class="cupom-head">Mercadinho do Urubu<br /><small>cupom não fiscal</small></p>
+          <p class="cupom-head">Mercadinho do Urubu<br /><small id="over-sub">cupom não fiscal</small></p>
           <p class="cupom-date" id="over-date"></p>
           <p class="cupom-line">--------------------------------</p>
           <p class="row"><span>Metros voados</span><b id="over-dist">0 m</b></p>
@@ -191,11 +199,13 @@
           <p class="cupom-line" id="over-rank-line" hidden>--------------------------------</p>
           <p class="row" id="over-rank-day" hidden><span>Ranking hoje</span><b></b></p>
           <p class="row" id="over-rank-all" hidden><span>Ranking geral</span><b></b></p>
+          <p class="row" id="over-rank-seed" hidden><span>Ranking do desafio</span><b></b></p>
           <p class="novo" id="over-rank-note" hidden></p>
           <p class="cupom-foot">obrigado, volte sempre</p>
           <div class="carimbo" id="over-title">Bateu!</div>
         </div>
         <button class="botao" id="again">De novo</button>
+        <button class="link" id="share">Compartilhar</button>
         <button class="link" id="over-login" hidden>Entrar para salvar no ranking</button>
         <button class="link" id="menu-btn">Menu</button>
       </div>

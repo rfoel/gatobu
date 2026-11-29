@@ -12,7 +12,8 @@ cores chapadas) e contorno fino por casco invertido, papel de aquarela por cima 
 ```bash
 pnpm install
 pnpm dev        # jogo (http://localhost:5173) + API (porta 8787), os dois recarregam sozinhos
-pnpm build      # confere os tipos (site e servidor) e gera dist/
+pnpm build      # confere os tipos (site, servidor e testes) e gera dist/
+pnpm test       # testes (node:test): regras do percurso e corridas/ranking no servidor
 ```
 
 No `pnpm dev` não sai email: o código de login aparece no terminal da API e já vem preenchido na tela
@@ -23,7 +24,8 @@ igual, só sem conta e ranking (os botões somem). O jogo fica em `window.gatobu
 
 - **Entrar**: email → código de 6 números (vale 10 min) → nome (3 a 16 letras, números, ponto ou _; não muda depois).
   Sem senha. A sessão fica no navegador por um ano.
-- **Ranking**: *Hoje* (dia no horário de Brasília) e *Geral*, pela maior distância (peixinhos desempatam).
+- **Ranking**: *Hoje* (dia no horário de Brasília), *Geral* e *Desafio* (só as corridas do desafio do dia), pela
+  maior distância (peixinhos desempatam). O desafio também conta no *Hoje* e no *Geral*.
 - **Corrida**: com conta, o jogo abre a corrida no servidor ao começar (`POST /v1/runs`) e fecha no fim com a
   distância e os peixinhos. O servidor recusa distância impossível para o tempo que passou (mesma conta de
   velocidade do jogo, `maxDistance` em `server/app.ts`) e peixinho demais para a distância. Isso barra o grosso, mas
@@ -77,25 +79,43 @@ Ao lançar, ele sobe o `package.json`, cria a tag `v0.x.y` e o Release no GitHub
 - **Ônibus** só desviando de faixa. Ônibus e kombis às vezes vêm andando na sua direção.
 - Bater de frente acaba a corrida. Esbarrar de lado (trocando de faixa para cima de algo) devolve você para a faixa
   de antes e dá um susto; outro esbarrão nos 7 segundos seguintes acaba a corrida.
-- **Peixinhos** contam pontos. A **lata de sardinha** é um ímã: puxa os peixinhos por 10 segundos.
-- A velocidade sobe de 14 para 32 nos primeiros 2,5 minutos e depois continua subindo devagar.
+- **Peixinhos** contam pontos. A **lata de sardinha** é um ímã: puxa os peixinhos por 10 segundos. O **capacete**
+  aguenta uma batida (de frente ou de lado) e fica até ser usado.
+- A velocidade sobe de 14 para 32 nos primeiros 2,5 minutos e depois continua subindo devagar. Os primeiros 260 m
+  são o aquecimento: uma coisa por fileira, nada andando e mais espaço entre as fileiras.
+- **Primeira corrida**: três fileiras de tutorial (ônibus no meio, três barracas, três varais). A dica aparece na
+  hora do gesto e o jogo fica em câmera lenta até a pessoa fazer. Passou das três, não aparece mais
+  (`gatobu:tutorial` no `localStorage`).
+- **Desafio do dia**: o mesmo percurso para todo mundo no dia (semente tirada da data de Brasília), com ranking
+  próprio. O melhor do dia neste navegador aparece no botão do menu.
+- **Compartilhar**, no fim da corrida: abre o menu de compartilhar do aparelho com os metros e o link (onde não
+  tem, copia o texto). No Android o celular vibra no esbarrão e na batida.
 - O recorde (metros e peixinhos) fica no navegador.
 
 ## Estrutura
 
+- `src/rules.ts` — regras puras, sem three.js: a velocidade (`speedAt`, `distanceAt`, `timeAt`), o sorteio com
+  semente (o desafio do dia) e o `Course`, que planeja cada fileira (o que vai em cada faixa, o que anda, peixinhos,
+  poderes, tutorial e aquecimento). Tudo depende só da semente e da distância, nunca do tempo de cada quadro.
+  O servidor usa a mesma conta de velocidade para conferir as corridas.
 - `src/game.ts` — o jogo: o urubu fica parado em z = 0 e o bairro (grupo `world`) anda para +z. Gera prédios,
-  postes e calçada dos dois lados, as fileiras de obstáculos (nunca fecha as três faixas), os peixinhos, colisão e câmera.
+  postes e calçada dos dois lados, monta as fileiras que o `Course` planeja, os peixinhos, colisão, dicas e câmera.
 - `src/rider.ts` — o gato e o urubu, com as asas, o rabo e o lenço animados.
 - `src/shapes.ts` — as formas com que os dois são modelados (as mesmas dos personagens da Retrucada): seção que
   anda por um caminho mudando de tamanho, membro dobrado com a quina redonda e superfície dada por função.
 - `src/props.ts` — tudo o que aparece na rua: prédios, poste e fiação, árvore, orelhão, mesa de bar, lixeira,
-  bandeirinhas, os obstáculos, peixinho, lata, nuvem, pipa e morro. No fim, `pooled`: protótipos prontos que são clonados.
+  bandeirinhas, os obstáculos, peixinho, lata, capacete, nuvem, pipa e morro. No fim, `pooled`: protótipos prontos que são clonados.
 - `src/textures.ts` — texturas desenhadas em canvas: asfalto, calçada, fachadas (porta de aço, letreiro, janela com
   grade, laje de tijolinho), toldo, faixa, lençol, letreiro do ônibus, e o papel da tela. Os nomes das lojas ficam em `SHOPS`.
 - `src/toon.ts` — cel shading e contorno (igual aos irmãos), mais `bake`/`compact`: juntam as pecinhas de cada objeto
   numa malha só (as de cor chapada com cor por vértice), o que deixa a cena em poucas centenas de desenhos por quadro.
 - `src/audio.ts` — efeitos e um batuque de samba feitos na hora com Web Audio (sem arquivos de som).
-- `src/main.ts` — telas, placar, teclado e toque.
+- `src/main.ts` — telas, placar, teclado e toque (arrastar em qualquer lugar da tela, menos nos botões),
+  compartilhar e vibração.
+- `src/analytics.ts` — eventos no Pegada: `jogo_carregado` (com o tempo até abrir), `corrida_iniciada`,
+  `corrida_terminada` (com obstáculo, faixa e altura da batida, modo e tutorial), `tutorial_concluido`,
+  `compartilhou`, `erro_ao_carregar`, mais os da conta.
+- `test/` — testes com `node:test` (`pnpm test`, também no CI antes do build).
 - `src/account.ts`, `src/net.ts` — janelas de entrar, ranking e conta; conversa com a API.
 - `server/` — API (`api.ts`), contas, corridas e ranking (`app.ts`), armazenamento em memória (dev) ou DynamoDB
   (produção), email de login (`email.ts`), servidor local (`index.ts`) e Lambda (`lambda.ts`).

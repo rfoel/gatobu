@@ -8,6 +8,7 @@ import * as P from './props';
 import { asphalt, sidewalk } from './textures';
 import { cel, col, mesh } from './toon';
 import type { Sound } from './audio';
+import { Course, type Hint, makeRng, OVER, type Power, speedAt, timeAt, TUTORIAL_ROWS, UNDER } from './rules';
 
 export const LANES = [-2, 0, 2] as const;
 /** Voo normal: abaixo da lona da barraca e do teto da kombi, para ficar claro que bate. */
@@ -30,7 +31,6 @@ const AIR_TIME = 0.78;
 const MAGNET_TIME = 10;
 
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
-const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(Math.random() * xs.length)];
 const damp = (k: number, dt: number) => 1 - Math.exp(-k * dt);
 
 interface Deco {
@@ -50,7 +50,7 @@ interface Obst extends Deco {
 }
 interface Pickup {
   obj: THREE.Object3D;
-  kind: 'fish' | 'can';
+  kind: 'fish' | Power;
   taken: boolean;
   /** Animação depois de pego (0 → 1). */
   gone: number;
@@ -66,12 +66,32 @@ export interface Stats {
   seconds: number;
   /** O obstáculo da batida que acabou a corrida (kombi, onibus, varal…). */
   obstacle: string;
+  /** Onde estava na batida: faixa e altura (o que a pessoa tentava fazer). */
+  lane: 'esquerda' | 'meio' | 'direita';
+  height: 'alto' | 'normal' | 'rasante';
+}
+
+export interface RunOptions {
+  /** Semente do percurso (o desafio do dia usa a mesma para todos). */
+  seed: number;
+  /** Primeira corrida: três fileiras que ensinam os gestos. */
+  tutorial: boolean;
 }
 
 export interface GameHooks {
   onFish(total: number): void;
   onStumble(): void;
+  /** Batida que acaba a corrida (o fim vem 1,3 s depois, em onOver). */
+  onCrash(): void;
   onMagnet(left: number, total: number): void;
+  /** Capacete pego (true) ou gasto (false). */
+  onShield(on: boolean): void;
+  /** O capacete aguentou uma batida. */
+  onSaved(): void;
+  /** Dica do tutorial chegando (ou null quando passou). */
+  onHint(hint: Hint | null): void;
+  /** Passou pelas fileiras do tutorial. */
+  onTutorialDone(): void;
   onOver(stats: Stats): void;
 }
 
@@ -89,6 +109,7 @@ export class Game {
   private clouds: THREE.Object3D[] = [];
   private shadowBlob!: THREE.Mesh;
   private magnetGlow = P.glow(0xffd27a, 2.6);
+  private shieldGlow = P.glow(0x9fd4ff, 3.2);
 
   phase: Phase = 'menu';
   paused = false;
@@ -111,6 +132,17 @@ export class Game {
   /** 0 = câmera do menu (de frente), 1 = atrás do urubu. */
   private camBlend = 0;
   private fishCount = 0;
+  private shield = false;
+  private course = new Course(Math.random);
+  /** z local de onde a corrida começou (para saber a quantos metros do começo fica cada fileira). */
+  private startZ = 0;
+  /** Fileiras com dica do tutorial ainda pela frente (z local da frente). */
+  private hints: { z: number; hint: Hint; shown: boolean; done: boolean; last: boolean }[] = [];
+  /** Câmera lenta do tutorial: a dica espera o gesto. */
+  private timeScale = 1;
+  private hintCount = 0;
+  private tmp = new THREE.Vector3();
+  private playerLocal = new THREE.Vector3();
 
   private decos: Deco[] = [];
   private obstacles: Obst[] = [];
@@ -120,7 +152,6 @@ export class Game {
   private lastPole: Record<-1 | 1, boolean> = { [-1]: false, [1]: false } as Record<-1 | 1, boolean>;
   private flagCursor = BEHIND - 30;
   private rowCursor = -Infinity;
-  private rowsSinceCan = 0;
 
   constructor(
     container: HTMLElement,
@@ -147,6 +178,9 @@ export class Game {
     this.magnetGlow.visible = false;
     this.rider.root.add(this.magnetGlow);
     this.magnetGlow.position.y = 0.4;
+    this.shieldGlow.visible = false;
+    this.rider.root.add(this.shieldGlow);
+    this.shieldGlow.position.y = 0.45;
 
     new ResizeObserver(() => this.resize(container)).observe(container);
     this.resize(container);
@@ -314,95 +348,92 @@ export class Game {
 
   // ---------- obstáculos ----------
 
-  private difficulty(): number {
-    return Math.min(1, this.runTime / 150);
-  }
-
-  private pickKind(d: number): P.ObstacleKind {
-    const table: [P.ObstacleKind, number][] = [
-      ['kombi', 3],
-      ['onibus', 1.5 + d * 1.5],
-      ['barraca', 3],
-      ['carrinho', 2],
-      ['cacamba', 2],
-      ['varal', 2.2],
-      ['faixa', 1.8],
-    ];
-    let t = Math.random() * table.reduce((a, [, w]) => a + w, 0);
-    for (const [k, w] of table) if ((t -= w) <= 0) return k;
-    return 'barraca';
-  }
-
   private spawnRows() {
     const limit = -AHEAD - this.scroll;
     while (this.rowCursor > limit) {
-      this.spawnRow(this.rowCursor);
-      const d = this.difficulty();
-      this.rowCursor -= this.speed * (1.5 - 0.62 * d) + rnd(0, 7);
+      const plan = this.course.next(this.startZ - this.rowCursor);
+      this.spawnRow(this.rowCursor, plan);
+      this.rowCursor -= plan.gap;
     }
   }
 
-  private spawnRow(front: number) {
-    const d = this.difficulty();
-    const lanes = [0, 1, 2].sort(() => Math.random() - 0.5);
-    const r = Math.random();
-    const n = r < 0.42 - d * 0.22 ? 1 : r < 0.85 ? 2 : 3;
-    const kinds: (P.ObstacleKind | null)[] = [null, null, null];
-    let full = 0;
-    for (let i = 0; i < n; i++) {
-      let k = this.pickKind(d);
-      // nunca fecha tudo: no máximo um ônibus se as três faixas têm algo, dois se sobra uma livre
-      if (k === 'onibus' && full >= (n === 3 ? 1 : 2)) k = pick(['barraca', 'varal', 'kombi'] as const);
-      if (k === 'onibus') full++;
-      kinds[lanes[i]] = k;
-    }
+  private spawnRow(front: number, plan: ReturnType<Course['next']>) {
+    const { kinds } = plan;
     for (let lane = 0; lane < 3; lane++) {
       const k = kinds[lane];
       if (!k) continue;
       const m = P.pooled.obstacle(k);
-      const moving = (k === 'onibus' && Math.random() < 0.3 + d * 0.4) || (k === 'kombi' && Math.random() < 0.15 + d * 0.35);
-      const vz = moving ? rnd(5, 9) : 0;
+      const vz = plan.vz[lane];
       let z = front - m.len / 2;
       if (vz) {
-        // começa mais longe para chegar junto com a fileira
-        const worldFront = front + this.scroll;
-        z = worldFront * ((this.speed + vz) / this.speed) - this.scroll - m.len / 2;
+        // começa mais longe para chegar junto com a fileira: anda vz durante o tempo que o urubu leva até ela
+        // (com a velocidade subindo no caminho, por isso a conta pela distância e não pela velocidade de agora)
+        const here = this.distanceRun;
+        const row = this.startZ - front;
+        z -= vz * Math.max(0, timeAt(row) - timeAt(here));
       }
       m.obj.position.set(LANES[lane], 0, z);
       this.world.add(m.obj);
       this.obstacles.push({ obj: m.obj, near: z + m.len / 2, m, lane, z, vz, hit: false, sway: m.sway });
     }
-    // peixinhos numa faixa
-    const lane = Math.floor(Math.random() * 3);
+    if (plan.hint) this.hints.push({ z: front, hint: plan.hint, shown: false, done: false, last: ++this.hintCount === TUTORIAL_ROWS });
+    // peixinhos (ou o poder) numa faixa
+    const lane = plan.pickupLane;
     const k = kinds[lane];
     const x = LANES[lane];
     const fishY = (y: number) => y + 0.35;
     if (!k) {
-      const can = this.rowsSinceCan > 16 && Math.random() < 0.35;
-      if (can) {
-        this.rowsSinceCan = 0;
-        this.addPickup('can', x, fishY(Y_MID), front - 2);
-      } else for (let i = 0; i < 6; i++) this.addPickup('fish', x, fishY(Y_MID), front + 3 - i * 2.2);
-    } else if (k === 'varal' || k === 'faixa') {
+      if (plan.power) this.addPickup(plan.power, x, fishY(Y_MID), front - 2);
+      else for (let i = 0; i < 6; i++) this.addPickup('fish', x, fishY(Y_MID), front + 3 - i * 2.2);
+    } else if (UNDER.includes(k)) {
       for (let i = 0; i < 5; i++) this.addPickup('fish', x, fishY(Y_DOWN), front + 4 - i * 2);
-    } else if (k !== 'onibus') {
+    } else if (OVER.includes(k)) {
       for (let i = 0; i < 6; i++) {
         const t = i / 5;
-        this.addPickup('fish', x, fishY(Y_MID + (Y_UP - Y_MID) * Math.sin(t * Math.PI) * 1.0), front + 5 - i * 2.4);
+        this.addPickup('fish', x, fishY(Y_MID + (Y_UP - Y_MID) * Math.sin(t * Math.PI)), front + 5 - i * 2.4);
       }
     }
-    this.rowsSinceCan++;
   }
 
   private addPickup(kind: Pickup['kind'], x: number, y: number, z: number) {
-    const obj = kind === 'fish' ? P.pooled.fish() : P.pooled.can();
+    const obj = kind === 'fish' ? P.pooled.fish() : kind === 'lata' ? P.pooled.can() : P.pooled.helmet();
     obj.position.set(x, y, z);
-    if (kind === 'can') {
-      const g = P.glow(0xffe08a, 2.2);
-      obj.add(g);
-    }
+    if (kind !== 'fish') obj.add(P.glow(kind === 'lata' ? 0xffe08a : 0xbfe2ff, 2.2));
     this.world.add(obj);
     this.pickups.push({ obj, kind, taken: false, gone: 0, phase: Math.random() * 6 });
+  }
+
+  /**
+   * Mostra a dica do tutorial quando é hora do gesto e deixa o jogo em câmera lenta até a pessoa fazer. Subir e
+   * o rasante duram menos de um segundo: a dica sai perto da fileira, senão quem obedece na hora já desceu.
+   */
+  private updateHints() {
+    const h = this.hints[0];
+    if (!h) return;
+    const ahead = -(h.z + this.scroll);
+    const lead = h.hint === 'lado' ? 1.4 : 0.45;
+    if (!h.shown && ahead < this.speed * lead) {
+      h.shown = true;
+      this.hooks.onHint(h.hint);
+    }
+    if (ahead < -2) {
+      this.hints.shift();
+      if (!h.done) this.hooks.onHint(null);
+      if (h.last) this.hooks.onTutorialDone();
+    }
+  }
+
+  /** Fez o gesto que a dica pedia: some a dica e volta a velocidade normal. */
+  private obeyHint(gesture: Hint) {
+    const h = this.hints[0];
+    if (!h || !h.shown || h.done || h.hint !== gesture) return;
+    h.done = true;
+    this.hooks.onHint(null);
+  }
+
+  private get waiting(): boolean {
+    const h = this.hints[0];
+    return !!h && h.shown && !h.done && this.phase === 'play';
   }
 
   // ---------- controle ----------
@@ -417,6 +448,7 @@ export class Game {
     this.prevLane = this.lane;
     this.lane = next;
     this.sound.whoosh();
+    this.obeyHint('lado');
   }
 
   up() {
@@ -424,6 +456,7 @@ export class Game {
     this.targetY = Y_UP;
     this.airT = AIR_TIME;
     this.sound.up();
+    this.obeyHint('cima');
   }
 
   down() {
@@ -431,10 +464,11 @@ export class Game {
     this.targetY = Y_DOWN;
     this.airT = AIR_TIME * 0.9;
     this.sound.down();
+    this.obeyHint('baixo');
   }
 
   /** Limpa a rua e começa uma corrida. */
-  start() {
+  start(opts: RunOptions) {
     for (const o of this.obstacles) this.world.remove(o.obj);
     for (const p of this.pickups) this.world.remove(p.obj);
     this.obstacles = [];
@@ -450,9 +484,13 @@ export class Game {
     this.stumbleT = 0;
     this.invulT = 0;
     this.magnetT = 0;
+    this.setShield(false);
     this.fishCount = 0;
-    this.rowsSinceCan = 8;
-    this.rowCursor = -this.scroll - 75;
+    this.course = new Course(makeRng(opts.seed), opts.tutorial);
+    this.hints = [];
+    this.hintCount = 0;
+    this.startZ = -this.scroll;
+    this.rowCursor = this.startZ - 75;
     this.rider.root.rotation.set(0, 0, 0);
     this.hooks.onFish(0);
   }
@@ -460,6 +498,8 @@ export class Game {
   toMenu() {
     this.phase = 'menu';
     this.paused = false;
+    this.hints = [];
+    this.setShield(false);
     for (const o of this.obstacles) this.world.remove(o.obj);
     for (const p of this.pickups) this.world.remove(p.obj);
     this.obstacles = [];
@@ -480,7 +520,8 @@ export class Game {
   frame(dtRaw: number) {
     const dt = Math.min(dtRaw, 1 / 30);
     this.time += dt;
-    if (!this.paused) this.step(dt);
+    this.timeScale += ((this.waiting ? 0.18 : 1) - this.timeScale) * damp(this.waiting ? 10 : 4, dt);
+    if (!this.paused) this.step(dt * this.timeScale);
     this.animateSky(dt);
     this.updateCamera(dt);
     this.renderer.render(this.scene, this.camera);
@@ -490,8 +531,7 @@ export class Game {
     const playing = this.phase === 'play';
     if (playing) {
       this.runTime += dt;
-      const d = this.difficulty();
-      this.speed = 14 + 18 * d + Math.max(0, this.runTime - 150) * 0.03;
+      this.speed = speedAt(this.runTime);
     } else if (this.phase === 'menu') {
       this.speed += (8 - this.speed) * damp(2, dt);
     } else {
@@ -505,7 +545,10 @@ export class Game {
     for (const w of this.walks) (w.material as THREE.MeshStandardMaterial).map!.offset.y = (this.scroll / 2) % 1;
 
     this.fillScenery();
-    if (playing) this.spawnRows();
+    if (playing) {
+      this.spawnRows();
+      this.updateHints();
+    }
     this.recycle();
     this.updateRider(dt);
     this.updateObstacles(dt);
@@ -520,6 +563,8 @@ export class Game {
           fish: this.fishCount,
           seconds: Math.round(this.runTime),
           obstacle: this.crashedInto,
+          lane: (['esquerda', 'meio', 'direita'] as const)[this.lane],
+          height: this.crashHeight,
         });
       }
     }
@@ -581,6 +626,7 @@ export class Game {
     }
     this.magnetGlow.visible = this.magnetT > 0;
     if (this.magnetGlow.visible) this.magnetGlow.material.opacity = 0.45 + Math.sin(this.time * 8) * 0.15;
+    if (this.shieldGlow.visible) this.shieldGlow.material.opacity = 0.3 + Math.sin(this.time * 3) * 0.08;
   }
 
   private updateObstacles(dt: number) {
@@ -596,8 +642,8 @@ export class Game {
   }
 
   private updatePickups(dt: number) {
-    const tmp = new THREE.Vector3();
-    const playerLocal = new THREE.Vector3(this.px, this.py + 0.35, -this.scroll);
+    const tmp = this.tmp;
+    const playerLocal = this.playerLocal.set(this.px, this.py + 0.35, -this.scroll);
     for (const p of this.pickups) {
       p.phase += dt;
       if (p.taken) {
@@ -607,7 +653,7 @@ export class Game {
         continue;
       }
       p.obj.rotation.y = p.phase * (p.kind === 'fish' ? 3 : 1.6);
-      if (p.kind === 'can') p.obj.rotation.x = Math.sin(p.phase * 2) * 0.3;
+      if (p.kind !== 'fish') p.obj.rotation.x = Math.sin(p.phase * 2) * 0.3;
       if (this.phase !== 'play') continue;
       tmp.copy(p.obj.position);
       const wz = tmp.z + this.scroll;
@@ -623,8 +669,11 @@ export class Game {
           this.fishCount++;
           this.hooks.onFish(this.fishCount);
           this.sound.fish();
-        } else {
+        } else if (p.kind === 'lata') {
           this.magnetT = MAGNET_TIME;
+          this.sound.power();
+        } else {
+          this.setShield(true);
           this.sound.power();
         }
       }
@@ -645,6 +694,15 @@ export class Game {
       if (this.invulT > 0) continue;
       o.hit = true;
       const headOn = o.lane === this.lane && Math.abs(this.px - lx) < 0.45;
+      if (this.shield) {
+        // o capacete aguenta essa: pisca e segue, sem contar como esbarrão
+        this.setShield(false);
+        this.invulT = 1.3;
+        this.shake = 0.4;
+        this.sound.bump();
+        this.hooks.onSaved();
+        continue;
+      }
       if (headOn || this.stumbleT > 0) {
         this.crash(o.m.kind);
         return;
@@ -659,9 +717,21 @@ export class Game {
     }
   }
 
+  private setShield(on: boolean) {
+    if (this.shield === on) return;
+    this.shield = on;
+    this.shieldGlow.visible = on;
+    this.hooks.onShield(on);
+  }
+
+  private crashHeight: Stats['height'] = 'normal';
+
   private crash(kind: string) {
     this.phase = 'crash';
     this.crashedInto = kind;
+    this.crashHeight = this.targetY === Y_UP ? 'alto' : this.targetY === Y_DOWN ? 'rasante' : 'normal';
+    this.hooks.onHint(null);
+    this.hooks.onCrash();
     this.crashT = 0;
     this.shake = 0.6;
     this.invulT = 0;

@@ -12,6 +12,7 @@
     "jsx": "react-jsx"
   },
   "include": [
-    "../server"
+    "../server",
+    "../test"
   ]
 }
