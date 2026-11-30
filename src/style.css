@@ -400,7 +400,8 @@ dialog .link:hover { color: var(--enamel); }
 .lista .nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 170px; }
 /* pontinhos ligando o nome aos metros */
 .lista .pontos { border-bottom: 2px dotted rgba(43, 42, 46, 0.3); transform: translateY(-4px); }
-.lista .dist { font-variant-numeric: tabular-nums; }
+/* sem o min-width e o padding da placa de metros do placar (.dist no #hud), que centralizavam o número */
+.lista .dist { font-variant-numeric: tabular-nums; min-width: 0; padding: 0; text-align: right; }
 .lista li.me { font-weight: 700; background: rgba(29, 79, 160, 0.08); box-shadow: -6px 0 0 rgba(29, 79, 160, 0.08), 6px 0 0 rgba(29, 79, 160, 0.08); }
 .lista li.me .nome::after { content: ' ◀'; color: var(--enamel); }
 .lista li.vazio { display: block; text-align: center; text-transform: none; opacity: 0.6; padding: 18px 6px; }
