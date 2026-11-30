@@ -90,7 +90,7 @@ export interface ShopState {
  * (ou lança ApiError); `preview` mostra no urubu do menu.
  */
 export function openShop(state: ShopState, act: (kind: 'buy' | 'equip', id: string) => Promise<ShopState>, preview: (look: Look) => void, login: () => void) {
-  let slot: Slot = 'lenco';
+  let slot: Slot = 'gato';
   const dlg = $<HTMLDialogElement>('dlg-loja');
   const render = () => {
     $('loja-wallet').textContent = state.loggedIn ? fmt(state.wallet) : '—';
@@ -101,7 +101,10 @@ export function openShop(state: ShopState, act: (kind: 'buy' | 'equip', id: stri
         const mine = owns(state.owned, i.id);
         const using = look[slot] === i.id;
         const action = using ? '<b>usando</b>' : !state.loggedIn ? `<b>${i.price ? `${fmt(i.price)} 🐟` : 'grátis'}</b>` : mine ? `<button data-act="equip" data-id="${i.id}">vestir</button>` : `<button data-act="buy" data-id="${i.id}" ${state.wallet < i.price ? 'disabled' : ''}>${fmt(i.price)} 🐟</button>`;
-        const swatch = i.color ? `<span class="amostra" style="background:#${i.color.toString(16).padStart(6, '0')}"></span>` : '<span class="amostra vazia"></span>';
+        const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
+        // pelagem e ouro: a cor com as listras e o claro (o ouro com o brilho no meio)
+        const bg = !i.color ? '' : i.metal ? `linear-gradient(135deg, ${hex(i.shade!)}, ${hex(i.color)} 35%, ${hex(i.light!)} 50%, ${hex(i.color)} 65%, ${hex(i.shade!)})` : i.shade ? `linear-gradient(135deg, ${hex(i.light!)} 0 30%, ${hex(i.color)} 30% 70%, ${hex(i.shade)} 70%)` : hex(i.color);
+        const swatch = bg ? `<span class="amostra" style="background:${bg}"></span>` : '<span class="amostra vazia"></span>';
         return `<li class="${using ? 'usando' : ''}">${swatch}<span class="nome">${esc(i.name)}</span>${action}</li>`;
       })
       .join('');

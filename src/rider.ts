@@ -5,8 +5,8 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { bend, clamp, curve, dome, grid, lerp, type Ring, smooth, strand, sweep, tube } from './shapes';
-import { DEFAULT_LOOK, type Look, lookColor } from './shop';
-import { cel, col, compact, mesh, outlineMat } from './toon';
+import { DEFAULT_LOOK, type Look, lookColor, lookItem } from './shop';
+import { cel, col, compact, keyed, mesh, outlineMat } from './toon';
 
 const OUTLINE = outlineMat(0x2e2228, 0.018);
 
@@ -30,6 +30,8 @@ const BASE = {
   scarf: 0xd94b3b,
   goggle: 0x7a4f2e,
   glass: 0x9fd6e0,
+  /** Cores que são ouro (o urubu e o gato dourados da lojinha): pintadas com metal em vez de cor chapada. */
+  gold: [] as number[],
 };
 /** As cores do boneco que está sendo montado (o visual da lojinha troca lenço, lente e penas). */
 let C = BASE;
@@ -37,16 +39,35 @@ let C = BASE;
 const mix = (a: number, b: number, t: number) => new THREE.Color(a).lerp(new THREE.Color(b), t).getHex();
 
 function palette(look: Look): typeof BASE {
-  const feather = lookColor(look, 'urubu');
+  const urubu = lookItem(look, 'urubu');
+  const feather = urubu.color;
+  const coat = lookItem(look, 'gato');
   return {
     ...BASE,
     feather,
-    featherDark: mix(feather, 0x000000, 0.18),
-    featherLight: mix(feather, 0xc8b8a8, 0.22),
+    featherDark: urubu.shade ?? mix(feather, 0x000000, 0.18),
+    featherLight: urubu.light ?? mix(feather, 0xc8b8a8, 0.22),
+    gold: [...(urubu.metal ? [feather, urubu.shade!, urubu.light!] : []), ...(coat.metal ? [coat.color, coat.shade!, coat.light!] : [])],
+    cat: coat.color,
+    catDark: coat.shade ?? BASE.catDark,
+    cream: coat.light ?? BASE.cream,
     scarf: lookColor(look, 'lenco'),
     glass: lookColor(look, 'oculos'),
   };
 }
+
+/**
+ * Ouro de verdade: metal polido que pega o brilho do sol e o reflexo do céu (o resto do boneco é cor chapada).
+ * Um pouco de luz própria para não ficar marrom na sombra.
+ */
+const ouro = (color: number) =>
+  keyed(`ouro-${color}`, () => {
+    const m = cel({ color, metalness: 1, roughness: 0.3, envMapIntensity: 0.9, emissive: mix(color, 0x000000, 0.6), emissiveIntensity: 0.3 });
+    m.userData.metal = true; // o jogo põe o reflexo do céu (game.ts, makeRider)
+    return m;
+  });
+/** Material de uma cor do boneco: ouro, se a cor for de ouro; senão, a cor chapada de sempre. */
+const paint = (color: number) => (C.gold.includes(color) ? ouro(color) : col(color));
 
 type V3 = THREE.Vector3;
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -55,7 +76,7 @@ const X = v3(1, 0, 0),
 const DEG = Math.PI / 180;
 
 function sphere(r: number, color: number, x: number, y: number, z: number, s: [number, number, number] = [1, 1, 1], seg = 18): THREE.Mesh {
-  const m = mesh(new THREE.SphereGeometry(r, seg, Math.round(seg * 0.75)), col(color));
+  const m = mesh(new THREE.SphereGeometry(r, seg, Math.round(seg * 0.75)), paint(color));
   m.position.set(x, y, z);
   m.scale.set(...s);
   return m;
@@ -339,7 +360,7 @@ export class Rider {
   private buildUrubu() {
     const b = this.body;
     const put = (to: THREE.Object3D, geom: THREE.BufferGeometry, color: number) => {
-      const m = mesh(geom, col(color));
+      const m = mesh(geom, paint(color));
       to.add(m);
       return m;
     };
@@ -530,7 +551,7 @@ export class Rider {
     c.position.set(0, 0.32, 0.12);
     this.body.add(c);
     const put = (to: THREE.Object3D, geom: THREE.BufferGeometry, color: number) => {
-      const m = mesh(geom, col(color));
+      const m = mesh(geom, paint(color));
       to.add(m);
       return m;
     };
@@ -738,7 +759,7 @@ export class Rider {
       for (let k = 0; k <= 4; k++) rings.push({ p: v3(0, 0, (len * k) / 4), t: v3(0, 0, 1), a: lerp(thick(i), thick(i + 1), k / 4), b: lerp(thick(i), thick(i + 1), k / 4) });
       const tip = i === N - 1;
       const geom = sweep([...dome(rings[0], -1, 4), ...rings, ...dome(rings[4], 1, 4, tip ? thick(i + 1) * 1.6 : undefined)], X, { seg: 12, capA: true, capB: true });
-      seg.add(mesh(geom, col(tip || i % 2 ? C.catDark : C.cat)));
+      seg.add(mesh(geom, paint(tip || i % 2 ? C.catDark : C.cat)));
       seg.rotation.x = i === 0 ? 0.5 : -0.22;
       this.tail.push(seg);
       parent = seg;

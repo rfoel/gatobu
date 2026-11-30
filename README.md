@@ -39,7 +39,8 @@ igual, só sem conta e ranking (os botões somem). O jogo fica em `window.gatobu
 - **Missões do dia**: três por dia, as mesmas para todo mundo (`src/missions.ts`). Com conta, cada missão cumprida
   dá peixinhos de prêmio (contados no servidor, a partir da corrida refeita); sem conta, o andamento fica no
   navegador, sem prêmio.
-- **Lojinha**: enfeites (lenço, lente dos óculos, chapéu, cor do urubu) comprados com os peixinhos pegos mais os
+- **Lojinha**: enfeites (pelagem do gato, lenço, lente dos óculos, chapéu, cor do urubu; o gato e o urubu dourados são de ouro
+  de verdade, metal com brilho e reflexo) comprados com os peixinhos pegos mais os
   prêmios (`src/shop.ts`). Só com conta: o saldo e o que já é seu ficam no servidor, e a compra confere que ninguém
   gastou o mesmo peixinho ao mesmo tempo.
   Também vende o **capacete** (150 peixinhos, um por vez): a próxima corrida já começa com ele. O servidor gasta o

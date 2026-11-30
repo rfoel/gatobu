@@ -199,6 +199,10 @@ export class Game {
 
   private makeRider(look?: Look): Rider {
     const rider = new Rider(look);
+    // o ouro reflete o céu com força total (o resto da cena usa o reflexo fraco da cena, environmentIntensity)
+    rider.root.traverse((o) => {
+      if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial && o.material.userData.metal) o.material.envMap = this.scene.environment;
+    });
     this.scene.add(rider.root);
     this.magnetGlow.visible = false;
     rider.root.add(this.magnetGlow);
