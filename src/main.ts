@@ -28,6 +28,8 @@ const DAILY_KEY = 'gatobu:desafio';
 const MISSIONS_KEY = 'gatobu:missoes';
 const STREAK_KEY = 'gatobu:sequencia';
 const THEME_KEY = 'gatobu:fase';
+/** O evento veio de dentro do widget de feedback do Pegada (Shadow DOM: o alvo é o host). */
+const inFeedback = (t: EventTarget | null) => t instanceof Element && !!t.closest('[data-pegada-feedback]');
 const LOOK_KEY = 'gatobu:visual';
 
 type Mode = 'livre' | 'desafio';
@@ -123,6 +125,7 @@ async function boot() {
   const account = new Account(() => {
     const btn = $('account-btn');
     btn.hidden = !account.online;
+    syncFeedbackEmail();
     btn.textContent = account.user?.username ?? (account.user ? 'Escolher nome' : 'Entrar');
     btn.classList.toggle('logado', !!account.user?.username);
     $('ranking-btn').hidden = !account.online;
@@ -473,11 +476,36 @@ async function boot() {
       if (game.phase === 'menu') game.setAmbience(sky(), false);
     });
 
+  // ---------- feedback ----------
+  // O link dos Ajustes abre o widget do Pegada (f.js no index.html, data-trigger). Fecha os Ajustes antes (a
+  // janela modal ficaria por cima dele).
+  type PegadaFeedback = { open?: () => void; context?: () => Record<string, string | number | boolean> };
+  const pegadaWin = window as unknown as { pegadaFeedback?: PegadaFeedback };
+  pegadaWin.pegadaFeedback = Object.assign(pegadaWin.pegadaFeedback ?? {}, {
+    // onde a pessoa estava (vai junto de cada envio)
+    context: () => ({
+      user: account.user?.username ? `@${account.user.username}` : account.user ? 'conta sem nome' : 'sem conta',
+      fase: game.themeId,
+      tela: `${innerWidth}x${innerHeight}`,
+      toque: matchMedia('(pointer: coarse)').matches,
+    }),
+  });
+  $('feedback-btn').addEventListener('click', () => {
+    $<HTMLDialogElement>('dlg-ajustes').close();
+    track('feedback_aberto');
+  });
+  /** Email da conta já preenchido no widget (o f.js lê o data-email do script, mesmo depois de carregar). */
+  function syncFeedbackEmail() {
+    const script = document.querySelector<HTMLScriptElement>('script[src$="/f.js"]');
+    if (script && account.user?.email) script.dataset.email = account.user.email;
+    else if (script) delete script.dataset.email;
+  }
+
   // ---------- teclado ----------
   window.addEventListener('keydown', (e) => {
     if (e.repeat) return;
     // com uma janela aberta (entrar, ranking) o teclado é dela
-    if (document.querySelector('dialog[open]')) return;
+    if (document.querySelector('dialog[open]') || inFeedback(e.target)) return;
     const k = e.key.toLowerCase();
     if (game.phase === 'menu' || game.phase === 'over') {
       if (k === 'enter' || k === ' ') {
@@ -522,7 +550,7 @@ async function boot() {
     start = null;
   };
   window.addEventListener('pointerdown', (e) => {
-    if (game.phase !== 'play' || (e.target as Element).closest('button, dialog, input')) return;
+    if (game.phase !== 'play' || (e.target as Element).closest('button, dialog, input') || inFeedback(e.target)) return;
     start = { x: e.clientX, y: e.clientY, id: e.pointerId };
   });
   window.addEventListener('pointermove', (e) => {

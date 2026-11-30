@@ -31,6 +31,9 @@
     <script type="application/ld+json">{"@context": "https://schema.org", "@type": "VideoGame", "name": "Gatobu", "url": "https://gatobu.com/", "description": "Jogo de corrida sem fim grátis no navegador: um gato caramelo montado num urubu voando pelo bairro. Desvie de kombi, ônibus, barraca de feira e varal, e pegue os peixinhos.", "image": "https://gatobu.com/og.jpg", "inLanguage": "pt-BR", "genre": ["Corrida sem fim", "Arcade", "Casual"], "gamePlatform": ["Navegador", "Celular", "Computador"], "applicationCategory": "Game", "operatingSystem": "Web", "playMode": "SinglePlayer", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "BRL"}}</script>
     <!-- Pegada (pegada.dev): visitas e eventos (src/analytics.ts), sem cookies -->
     <script defer src="https://pegada.dev/p.js" data-site="snjm82ux"></script>
+    <!-- f.js: feedback com conversa, aberto pelo link dos Ajustes (sem botão flutuante, que ficaria por cima do
+         jogo). Textos e cor no Pegada (formulário "Feedback"); contexto e email da conta em src/main.ts -->
+    <script defer src="https://pegada.dev/f.js" data-site="snjm82ux" data-button="false" data-trigger="#feedback-btn"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Barlow+Condensed:wght@600;700;800&family=Bungee&family=Luckiest+Guy&family=Rubik:wght@500;700;800&family=Space+Mono:wght@700&display=swap" rel="stylesheet" />
@@ -211,6 +214,8 @@
       <label class="opcao"><input type="checkbox" name="rain" /><span>Chuva de vez em quando</span></label>
       <label class="opcao"><input type="checkbox" name="haptics" /><span>Vibração<small>nos gestos, poderes e batidas</small></span></label>
       <p class="cupom-foot">vale para este aparelho</p>
+      <p class="cupom-line">--------------------------------</p>
+      <button class="link" id="feedback-btn">Mandar feedback</button>
     </dialog>
 
     <!-- conta -->

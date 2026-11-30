@@ -114,6 +114,9 @@ Ao lançar, ele sobe o `package.json`, cria a tag `v0.x.y` e o Release no GitHub
   esbarrão, na batida e na missão cumprida.
 - **Ajustes**: botões ← ↑ ↓ → na tela (para quem não quer arrastar), menos movimento (sem tremer nem piscar; liga
   sozinho com o "reduzir movimento" do sistema), céu conforme a hora e chuva.
+- **Feedback**: o link *Mandar feedback*, nos Ajustes, abre o widget do Pegada (`f.js`, sem botão flutuante para não
+  ficar por cima do jogo), com conversa: a resposta aparece ali mesmo. Vai junto o nome da conta, a fase e a tela;
+  com conta, o email já vem preenchido. Textos e cor ficam no Pegada (formulário "Feedback").
 - **App**: dá para instalar na tela inicial e abre sem internet (`public/sw.js`; sem rede somem só conta e ranking).
 - O recorde (metros e peixinhos) fica no navegador.
 
@@ -148,7 +151,7 @@ Ao lançar, ele sobe o `package.json`, cria a tag `v0.x.y` e o Release no GitHub
   compartilhar e vibração.
 - `src/analytics.ts` — eventos no Pegada: `jogo_carregado` (com o tempo até abrir), `corrida_iniciada`,
   `corrida_terminada` (com obstáculo, faixa e altura da batida, modo, fase e tutorial), `tutorial_concluido`,
-  `compartilhou`, `missoes_abertas`, `loja_aberta`, `loja_comprou`, `fase_escolhida`, `ajuste_mudou`,
+  `compartilhou`, `feedback_aberto`, `missoes_abertas`, `loja_aberta`, `loja_comprou`, `fase_escolhida`, `ajuste_mudou`,
   `erro_ao_carregar`, mais os da conta.
 - `test/` — testes com `node:test` (`pnpm test`, também no CI antes do build). `test/bot.ts` é um piloto automático
   que joga de verdade para gerar corridas com comandos (o servidor refaz e confere).
