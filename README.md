@@ -26,6 +26,11 @@ igual, só sem conta e ranking (os botões somem). O jogo fica em `window.gatobu
   Sem senha. A sessão fica no navegador por um ano.
 - **Ranking**: *Hoje* (dia no horário de Brasília), *Geral* e *Desafio* (só as corridas do desafio do dia), pela
   maior distância (peixinhos desempatam). O desafio também conta no *Hoje* e no *Geral*.
+- **Bots no ranking** (`server/bots.ts`): uns 25 jogadores de mentira, cada um com nível, horário preferido e
+  chance de jogar e de fazer o desafio no dia. Não ficam na tabela: as corridas de cada um saem de uma semente (nome
+  e dia) e vão "terminando" ao longo do dia, então o *Hoje* e o *Desafio* enchem e mudam com a hora, e o *Geral* é o
+  melhor deles desde o lançamento (vão melhorando um pouco com os dias; nenhum passa de 2 km). Entram na posição de quem joga, e ninguém pode
+  escolher o nome de um bot. Ligados no `pnpm dev` e na Lambda (`bots: true`); fora nos testes do servidor.
 - **Corrida conferida**: com conta, o jogo abre a corrida no servidor ao começar (`POST /v1/runs`), que sorteia a
   semente do percurso (no desafio, a do dia). No fim o jogo manda só os comandos (passo e gesto) e o servidor
   **refaz a corrida** com a mesma `Sim` do jogo (`src/sim.ts`): vale a distância e os peixinhos que deram lá, não o
@@ -148,7 +153,7 @@ Ao lançar, ele sobe o `package.json`, cria a tag `v0.x.y` e o Release no GitHub
 - `test/` — testes com `node:test` (`pnpm test`, também no CI antes do build). `test/bot.ts` é um piloto automático
   que joga de verdade para gerar corridas com comandos (o servidor refaz e confere).
 - `src/account.ts`, `src/net.ts` — janelas de entrar, ranking e conta; conversa com a API.
-- `server/` — API (`api.ts`), contas, corridas e ranking (`app.ts`), armazenamento em memória (dev) ou DynamoDB
+- `server/` — API (`api.ts`), contas, corridas e ranking (`app.ts`), bots do ranking (`bots.ts`), armazenamento em memória (dev) ou DynamoDB
   (produção), email de login (`email.ts`), servidor local (`index.ts`) e Lambda (`lambda.ts`).
 - `public/` — favicon e ícones (`apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, tirados do `favicon.svg`),
   `site.webmanifest`, `robots.txt`, `sitemap.xml` e `og.jpg`, a prévia ao compartilhar (1200×630, abaixo de 300 KB

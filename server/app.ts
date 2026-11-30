@@ -15,11 +15,13 @@
 //   do dia      BEST#<userId>          DAY#<data>  lb = "DAY#<data>", rating, …, expiresAt (some em 8 dias)
 //   desafio     BEST#<userId>          SEED#<data> lb = "SEED#<data>", rating, …, expiresAt (desafio do dia, mesmo percurso)
 // Itens com lb + rating entram no índice Leaderboard (ver sst.config.ts).
+// Os bots do ranking (server/bots.ts) não ficam na tabela: entram na hora de montar o ranking e contar a posição.
 import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { applyRun, currentStreak, type MissionProgress, type MissionView, nextStreak, type Streak, viewMissions } from '../src/missions';
 import { dailySeed, dayKey, distanceAt } from '../src/rules';
 import { cleanLook, HELMET, itemById, owns } from '../src/shop';
 import { replay } from '../src/sim';
+import { botBoard, isBotName } from './bots';
 
 export { dayKey };
 
@@ -54,6 +56,8 @@ export interface Backend {
   mailer: Mailer;
   /** Só no servidor local de desenvolvimento: devolve o código de login na resposta. */
   devCodes?: boolean;
+  /** Bots no ranking (server/bots.ts). */
+  bots?: boolean;
   now?: () => number;
 }
 
@@ -141,7 +145,7 @@ export interface FinishResult {
 }
 
 /** Nota do ranking: distância e, no empate, peixinhos. */
-const rating = (distance: number, fish: number) => distance * 1000 + Math.min(fish, 999);
+export const rating = (distance: number, fish: number) => distance * 1000 + Math.min(fish, 999);
 
 export interface User extends Item {
   id: string;
@@ -164,6 +168,11 @@ export interface BoardEntry {
 export function createApp(b: Backend) {
   const { store } = b;
   const now = b.now ?? Date.now;
+
+  /** Os bots de um ranking agora, com a nota. */
+  const bots = (board: string) => (b.bots ? botBoard(board, now()).map((e) => ({ ...e, rating: rating(e.distance, e.fish) })) : []);
+  /** Quantos (gente e bots) têm nota maior que essa. */
+  const above = async (r: number, board: string) => (await store.countAbove(r, board)) + bots(board).filter((e) => e.rating > r).length;
 
   async function getUser(id: string) {
     return (await store.get(K.user(id).pk, 'USER')) as User | null;
@@ -232,6 +241,7 @@ export function createApp(b: Backend) {
   async function setUsername(user: User, name: unknown): Promise<{ user: User } | { error: ErrorCode }> {
     if (user.username) return { user };
     if (!validUsername(name)) return { error: 'name-invalid' };
+    if (isBotName(name)) return { error: 'name-taken' };
     if (!(await store.put({ ...K.name(name), userId: user.id }, { absent: true }))) return { error: 'name-taken' };
     return { user: (await store.update(user.pk, user.sk, { set: { username: name } })) as User };
   }
@@ -336,7 +346,7 @@ export function createApp(b: Backend) {
   async function rankOf(user: User, board: string): Promise<number | null> {
     const it = await store.get(`BEST#${user.id}`, board);
     if (!it) return null;
-    return (await store.countAbove(it.rating as number, board)) + 1;
+    return (await above(it.rating as number, board)) + 1;
   }
 
   /** Ranking (hoje, geral ou desafio do dia): os primeiros e, se a pessoa estiver fora deles, a posição dela. */
@@ -344,18 +354,20 @@ export function createApp(b: Backend) {
     const kind: Board = which === 'all' ? 'all' : which === 'seed' ? 'seed' : 'day';
     const day = dayKey(now());
     const board = kind === 'all' ? 'ALL' : kind === 'seed' ? `SEED#${day}` : `DAY#${day}`;
-    const top = await store.topRated(limit, board);
-    const entries: BoardEntry[] = top.map((it, i) => ({
-      rank: i + 1,
+    const people = (await store.topRated(limit, board)).map((it) => ({
       username: it.username as string,
       distance: it.distance as number,
       fish: it.fish as number,
+      rating: it.rating as number,
       me: !!user && it.pk === `BEST#${user.id}`,
     }));
+    // gente e bots juntos; no empate, gente primeiro (a ordem do sort é estável)
+    const top = [...people, ...bots(board).map((e) => ({ ...e, me: false }))].sort((x, y) => y.rating - x.rating).slice(0, limit);
+    const entries: BoardEntry[] = top.map((it, i) => ({ rank: i + 1, username: it.username, distance: it.distance, fish: it.fish, me: it.me }));
     let me = entries.find((e) => e.me) ?? null;
     if (!me && user) {
       const it = await store.get(`BEST#${user.id}`, board);
-      if (it) me = { rank: (await store.countAbove(it.rating as number, board)) + 1, username: it.username as string, distance: it.distance as number, fish: it.fish as number, me: true };
+      if (it) me = { rank: (await above(it.rating as number, board)) + 1, username: it.username as string, distance: it.distance as number, fish: it.fish as number, me: true };
     }
     return { board: kind, day, entries, me };
   }

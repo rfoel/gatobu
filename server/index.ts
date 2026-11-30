@@ -8,7 +8,7 @@ import { consoleMailer } from './email';
 import { MemoryStore } from './memory-store';
 
 const PORT = Number(process.env.PORT) || 8787;
-const app = createApp({ store: new MemoryStore(), mailer: consoleMailer, devCodes: process.env.DEV_LOGIN_CODES === '1' });
+const app = createApp({ store: new MemoryStore(), mailer: consoleMailer, devCodes: process.env.DEV_LOGIN_CODES === '1', bots: true });
 const api = createApi(app);
 
 async function readBody(req: IncomingMessage): Promise<string | null> {

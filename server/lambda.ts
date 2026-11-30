@@ -10,6 +10,7 @@ const env = Resource as unknown as { Table: { name: string } };
 const app = createApp({
   store: new DynamoStore(env.Table.name),
   mailer: process.env.MAIL_FROM ? sesMailer(process.env.MAIL_FROM) : consoleMailer,
+  bots: true,
 });
 const api = createApi(app);
 
