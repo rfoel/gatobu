@@ -76,7 +76,8 @@ const HINTS: Record<Hint, { arrow: string; touch: string; keys: string }> = {
 
 async function fontsReady() {
   // as fachadas e faixas são desenhadas em canvas com as fontes do site: espera elas chegarem (sem travar)
-  const loads = ['26px "Young Serif"', '800 26px "Barlow Condensed"'].map((f) => document.fonts.load(f));
+  // (Luckiest Guy é a do logo e dos botões do menu: sem ela, a tela de abertura sairia com a fonte errada)
+  const loads = ['26px "Young Serif"', '800 26px "Barlow Condensed"', '26px "Luckiest Guy"'].map((f) => document.fonts.load(f));
   await Promise.race([Promise.all(loads), new Promise((r) => setTimeout(r, 2500))]);
 }
 
@@ -244,6 +245,7 @@ async function boot() {
 
   if (import.meta.env.DEV) (window as unknown as { gatobu: unknown }).gatobu = game;
   track('jogo_carregado', { ms: Math.round(performance.now()), toque: coarse });
+  hideSplash();
 
   const renderSound = () => ($('btn-sound').innerHTML = sound.muted ? SOUND_OFF : SOUND_ON);
   renderSound();
@@ -589,7 +591,21 @@ async function boot() {
   requestAnimationFrame(loop);
 }
 
+/** Tira a tela de abertura depois de dois quadros (o primeiro desenho do 3D já está na tela). */
+function hideSplash() {
+  const s = document.getElementById('splash');
+  if (!s) return;
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      s.classList.add('fora');
+      s.addEventListener('transitionend', () => s.remove(), { once: true });
+      setTimeout(() => s.remove(), 800);
+    }),
+  );
+}
+
 boot().catch((e: unknown) => {
+  document.getElementById('splash')?.remove();
   // sem WebGL ou com o navegador muito velho: avisa em vez de deixar a tela azul parada
   track('erro_ao_carregar', { erro: String((e as Error)?.message ?? e).slice(0, 100) });
   const p = document.createElement('p');

@@ -37,10 +37,23 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Barlow+Condensed:wght@600;700;800&family=Bungee&family=Luckiest+Guy&family=Rubik:wght@500;700;800&family=Space+Mono:wght@700&display=swap" rel="stylesheet" />
-    <style>html { background: #bfe3f0; } body { visibility: hidden; }</style>
+    <!-- tela de abertura: cobre tudo até o 3D, as fontes e o menu ficarem prontos (some em src/main.ts) -->
+    <style>
+      html { background: #bfe3f0; } body { visibility: hidden; }
+      #splash { position: fixed; inset: 0; z-index: 100; display: grid; place-content: center; justify-items: center; gap: 22px; visibility: visible; background: linear-gradient(#6fb9e0 0%, #a9d8ec 45%, #dcecec 70%); transition: opacity 0.4s ease; }
+      #splash.fora { opacity: 0; pointer-events: none; }
+      #splash img { width: 96px; height: 96px; filter: drop-shadow(0 4px 0 rgba(30, 26, 28, 0.28)); animation: splash-voo 1.4s ease-in-out infinite; }
+      #splash i { display: block; width: 120px; height: 6px; border-radius: 3px; background: rgba(46, 34, 38, 0.15); overflow: hidden; }
+      #splash i::after { content: ''; display: block; width: 40%; height: 100%; border-radius: 3px; background: #2e2226; animation: splash-barra 1.1s ease-in-out infinite; }
+      @keyframes splash-voo { 50% { transform: translateY(-10px) rotate(-4deg); } }
+      @keyframes splash-barra { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+      @media (prefers-reduced-motion: reduce) { #splash img, #splash i::after { animation: none; } }
+    </style>
   </head>
   <body>
+    <div id="splash" role="status" aria-label="Carregando o Gatobu"><img src="/favicon.svg" alt="" /><i></i></div>
     <noscript>
+      <style>#splash { display: none; }</style>
       <p style="visibility: visible; padding: 24px; font: 18px sans-serif">Gatobu é um jogo de corrida sem fim grátis no navegador: um gato caramelo montado num urubu voando pelo bairro. Para jogar, ative o JavaScript.</p>
     </noscript>
     <div id="stage"></div>
