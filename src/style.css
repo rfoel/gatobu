@@ -205,7 +205,17 @@ button { font-family: inherit; color: inherit; }
   padding: 16px;
   padding-left: max(16px, 6vw);
 }
-#paused, #over { justify-content: center; padding-left: 16px; background: rgba(20, 30, 60, 0.25); }
+/* o cupom do fim cresce com o ranking e as missões: em tela baixa a tela rola, e a margem automática centraliza
+   sem cortar o topo (o align-items: center jogava metade do que sobra para fora, onde a rolagem não chega) */
+#paused, #over {
+  justify-content: center;
+  padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+  background: rgba(20, 30, 60, 0.25);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+#paused .fim, #over .fim { margin: auto; }
 
 #menu { flex-direction: column; justify-content: center; align-items: flex-start; }
 @keyframes rise { from { transform: translateY(18px); opacity: 0; } }
