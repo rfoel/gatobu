@@ -319,12 +319,14 @@ export class Game {
       h.position.set(x, -2, z);
       this.hills.add(h);
     }
+    for (const o of this.theme.backdrop?.() ?? []) this.hills.add(o);
   }
 
   /** Troca de fase (só no menu): refaz calçadas, chão, morros e os prédios dos lados. */
   setTheme(id: ThemeId) {
     if (this.theme.id === id) return;
     this.theme = THEMES[id];
+    this.theme.reset?.([]);
     for (const d of this.decos) this.world.remove(d.obj);
     this.decos = [];
     const from = BEHIND - this.scroll;
@@ -411,7 +413,7 @@ export class Game {
     for (const s of [-1, 1] as const) {
       while (this.sideCursor[s] > limit) {
         const z0 = this.sideCursor[s];
-        const b = this.theme.block(s);
+        const b = this.theme.block(s, z0, Math.min(this.sideCursor[-1], this.sideCursor[1]));
         for (const it of b.items) this.addDeco(it.obj, it.x, z0 - b.len / 2 + it.dz, z0);
         this.sideCursor[s] = z0 - b.len;
       }
@@ -478,6 +480,8 @@ export class Game {
   /** Limpa a rua e começa uma corrida. */
   start(opts: RunOptions) {
     this.clearRun();
+    // marcos da cidade: um de cada por corrida (os que ainda estão na tela não voltam)
+    this.theme.reset?.(this.decos.map((d) => d.obj.userData.landmark as string).filter(Boolean));
     this.paused = false;
     this.seed = opts.seed;
     this.tutorial = opts.tutorial;

@@ -4,11 +4,12 @@
 import type * as THREE from 'three';
 import * as B from './beach';
 import * as P from './props';
+import * as SP from './saopaulo';
 import type { Kind } from './rules';
 import { sidewalk } from './textures';
 import { proto } from './toon';
 
-export type ThemeId = 'bairro' | 'praia';
+export type ThemeId = 'bairro' | 'praia' | 'sp';
 
 /** Um pedaço de um lado da rua: o que vai nele (x absoluto, dz a partir do meio do pedaço) e o comprimento. */
 export interface Block {
@@ -25,12 +26,16 @@ export interface Theme {
   ground(side: -1 | 1): number;
   /** Peças fixas ao longo de toda a rua (o mar, na praia). */
   statics?(L: number, zc: number): THREE.Object3D[];
-  /** O próximo pedaço de cada lado. */
-  block(side: -1 | 1): Block;
+  /** O próximo pedaço de um lado, a partir de `z0`; `front` é onde está o lado mais adiantado. */
+  block(side: -1 | 1, z0: number, front: number): Block;
   poles: boolean;
   flags: boolean;
   /** Morros no fundo: x, z, raio, cor. */
   hills: [number, number, number, number][];
+  /** O que mais vai no fundo, longe (os prédios de São Paulo). */
+  backdrop?(): THREE.Object3D[];
+  /** Começo de corrida: `shown` são os marcos que ainda estão na tela (não voltam nesta corrida). */
+  reset?(shown: string[]): void;
   obstacle(kind: Kind): P.ObstacleModel;
 }
 
@@ -137,4 +142,100 @@ const praia: Theme = {
   },
 };
 
-export const THEMES: Record<ThemeId, Theme> = { bairro, praia };
+// ---------- São Paulo ----------
+
+const spPool = {
+  predio(s: -1 | 1): SP.Placed {
+    const o = proto(`sppredio${s}`, 16, () => {
+      const b = SP.predioSP(s);
+      b.obj.userData.len = b.len;
+      b.obj.userData.x = b.x;
+      return b.obj;
+    });
+    return { obj: o, x: o.userData.x as number, len: o.userData.len as number };
+  },
+  banca: (s: -1 | 1) => proto(`banca${s}`, 1, () => SP.banca(s)),
+  landmark(id: string, s: -1 | 1): SP.Placed {
+    const o = proto(`marco-${id}${s}`, 1, () => {
+      const b = SP.LANDMARKS[id](s);
+      b.obj.userData = { ...b.obj.userData, len: b.len, x: b.x, landmark: id };
+      return b.obj;
+    });
+    return { obj: o, x: o.userData.x as number, len: o.userData.len as number };
+  },
+};
+
+/** Os marcos que ainda vão passar nesta corrida, e quanto falta de rua até o próximo. */
+let landmarks: string[] = [];
+let untilLandmark = 0;
+let clear: { from: number; to: number } | null = null;
+const shuffle = <T,>(xs: T[]) => {
+  for (let i = xs.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [xs[i], xs[j]] = [xs[j], xs[i]];
+  }
+  return xs;
+};
+
+const sp: Theme = {
+  id: 'sp',
+  name: 'São Paulo',
+  walk: () => sidewalk(),
+  ground: () => 0xa8a49c,
+  block(s, z0, front) {
+    // um marco que atravessa a rua (a Liberdade) deixa os dois lados livres em [clear.to, clear.from]
+    if (clear && z0 > clear.to && z0 - clear.from < 12) {
+      // logo antes do marco: um respiro até o começo dele (sem prédio entrando no viaduto)
+      if (z0 <= clear.from + 0.01) return { len: z0 - clear.to, items: [] };
+      if (z0 - clear.from < 12) return { len: z0 - clear.from, items: [] };
+    }
+    // cada lado conta metade: a rua anda junto dos dois lados
+    const wide = SP.STREET_WIDE.has(landmarks[0]);
+    // o marco largo começa onde o lado mais adiantado está, para não pegar prédio já posto do outro lado (se este
+    // lado está muito atrás, como no começo da fase, segue com prédios até chegar perto)
+    if (landmarks.length && untilLandmark <= 0 && !(wide && z0 - front > 12)) {
+      if (wide && z0 > front + 0.01) return { len: z0 - front, items: [] };
+      const id = landmarks.shift()!;
+      const m = spPool.landmark(id, s);
+      untilLandmark = rnd(160, 280);
+      const items: Block['items'] = [{ obj: m.obj, x: m.x, dz: 0 }];
+      if (wide) {
+        clear = { from: z0, to: z0 - m.len };
+        // a cidade ao longe, dos dois lados do viaduto
+        for (const side of [-1, 1] as const)
+          for (let z = -m.len / 2; z < m.len / 2 - 6; ) {
+            const b = spPool.predio(side);
+            items.push({ obj: b.obj, x: side * rnd(30, 36), dz: z + b.len / 2 });
+            z += b.len + rnd(2, 6);
+          }
+      }
+      return { len: m.len, items };
+    }
+    const b = spPool.predio(s);
+    const gap = Math.random() < 0.25 ? rnd(0.3, 1.5) : 0.05;
+    const items: Block['items'] = [{ obj: b.obj, x: b.x, dz: gap / 2 }];
+    const r = Math.random();
+    if (r < 0.3) {
+      // árvore menor e perto do meio-fio, para a copa não entrar na marquise
+      const t = P.pooled.tree();
+      t.scale.setScalar(0.85);
+      items.push({ obj: t, x: s * 4.3, dz: rnd(-1, 1) });
+    } else if (r < 0.38) items.push({ obj: spPool.banca(s), x: s * 5.2, dz: 0 });
+    else if (r < 0.46) items.push({ obj: P.pooled.orelhao(s), x: s * 5.6, dz: 0 });
+    else if (r < 0.56) items.push({ obj: P.pooled.bin(), x: s * 4.1, dz: 0 });
+    untilLandmark -= (b.len + gap) / 2;
+    return { len: b.len + gap, items };
+  },
+  poles: true,
+  flags: false,
+  hills: [],
+  backdrop: () => [SP.skyline()],
+  reset(shown) {
+    landmarks = shuffle(Object.keys(SP.LANDMARKS).filter((id) => !shown.includes(id)));
+    untilLandmark = rnd(40, 90);
+    if (!shown.length) clear = null;
+  },
+  obstacle: (k) => P.pooled.obstacle(k),
+};
+
+export const THEMES: Record<ThemeId, Theme> = { bairro, praia, sp };

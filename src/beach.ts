@@ -214,14 +214,14 @@ export function sea(L: number, zc: number): THREE.Object3D[] {
 
 // ---------- prédios da orla ----------
 
-const OPX = 48; // pixels por unidade nas fachadas da orla
+export const OPX = 48; // pixels por unidade nas fachadas da orla
 const ORLA_WALLS = ['#f3efe6', '#ffffff', '#f4d9b8', '#a8d5c2', '#b9cbe8', '#f1c6d8', '#f6d98a', '#e8c4a8', '#d8e4e8'];
 const ORLA_NAMES = ['Ed. Maré Alta', 'Ed. Gaivota', 'Ed. Coral', 'Ed. Netuno', 'Ed. Ondina', 'Ed. Brisa do Mar', 'Ed. Atlântico', 'Ed. Estrela do Mar', 'Ed. Concha Azul', 'Ed. Farol'];
 const HOTELS = ['HOTEL BRISA', 'HOTEL MAR AZUL', 'POUSADA DO SOL', 'HOTEL ATLÂNTICO'];
 
 const texPools = new Map<string, THREE.Texture[]>();
 /** Até `n` texturas por chave, sorteadas e reaproveitadas. */
-function pooledTex(key: string, n: number, make: () => THREE.Texture): THREE.Texture {
+export function pooledTex(key: string, n: number, make: () => THREE.Texture): THREE.Texture {
   let list = texPools.get(key);
   if (!list) texPools.set(key, (list = []));
   if (list.length < n) list.push(make());
@@ -297,7 +297,7 @@ function aptFloor(w: number, wall: string): THREE.CanvasTexture {
 }
 
 /** Térreo do prédio: portaria de vidro com o nome do edifício e o gradil. */
-function portaria(w: number, wall: string): THREE.CanvasTexture {
+export function portaria(w: number, wall: string, names: readonly string[] = ORLA_NAMES): THREE.CanvasTexture {
   const W = w * OPX,
     H = FLOOR_H * OPX;
   const [c, ctx] = canvas(W, H);
@@ -335,7 +335,7 @@ function portaria(w: number, wall: string): THREE.CanvasTexture {
   // nome do edifício
   ctx.fillStyle = INK;
   let size = 26;
-  const name = pick(ORLA_NAMES);
+  const name = pick(names);
   do ctx.font = `700 ${size--}px ${FONT_BOLD}`;
   while (ctx.measureText(name).width > W * 0.8 && size > 10);
   ctx.textAlign = 'center';
@@ -387,7 +387,7 @@ function hotelSign(name: string, w: number): THREE.CanvasTexture {
 }
 
 /** Plano de frente para a rua (fachada) com a textura repetida `rep` vezes na altura. */
-function front(w: number, h: number, rep: number, map: THREE.Texture, side: -1 | 1, fx: number, y: number): THREE.Mesh {
+export function front(w: number, h: number, rep: number, map: THREE.Texture, side: -1 | 1, fx: number, y: number): THREE.Mesh {
   const geo = cached(`orla${w}x${h}x${rep}`, () => {
     const g = new THREE.PlaneGeometry(w, h);
     const uv = g.attributes.uv;

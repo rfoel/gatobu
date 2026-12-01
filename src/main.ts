@@ -225,7 +225,7 @@ async function boot() {
   );
   game.reduceMotion = settings.calm;
   const savedTheme = load<ThemeId>(THEME_KEY);
-  if (savedTheme === 'praia') game.setTheme('praia');
+  if (savedTheme === 'praia' || savedTheme === 'sp') game.setTheme(savedTheme);
   const sky = (): TimeOfDay => (settings.clock ? timeOfDayNow() : 'dia');
   game.setAmbience(sky(), false);
   const renderThemeTabs = () => {
