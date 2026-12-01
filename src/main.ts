@@ -616,5 +616,13 @@ boot().catch((e: unknown) => {
 
 // app instalável e que abre sem internet (o jogo não precisa do servidor para rodar)
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
-  window.addEventListener('load', () => void navigator.serviceWorker.register('/sw.js').catch(() => {}));
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+    // o que esta abertura já baixou (JS, CSS, a parte do jogo, fontes) vai para o cache agora: sem isso só ficaria
+    // guardado da segunda abertura em diante, e no iPhone o app da Tela de Início tem cache próprio
+    void navigator.serviceWorker.ready.then((reg) => {
+      const urls = performance.getEntriesByType('resource').map((r) => r.name);
+      reg.active?.postMessage({ guardar: urls });
+    });
+  });
 }
