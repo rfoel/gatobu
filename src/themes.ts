@@ -73,6 +73,14 @@ const beachPool = {
   quiosque: (s: -1 | 1) => proto(`quiosque${s}`, 3, () => B.quiosque(s)),
   guardaSol: () => proto('guardasol', 6, B.guardaSol),
   salvaVidas: () => proto('salvavidas', 1, B.salvaVidas),
+  predio(s: -1 | 1) {
+    const o = proto(`predio${s}`, 14, () => {
+      const b = B.predio(s);
+      b.obj.userData.len = b.len;
+      return b.obj;
+    });
+    return { obj: o, x: o.userData.x as number, len: o.userData.len as number };
+  },
 };
 /** Obstáculos da praia que mudam de cara; o resto (kombi, ônibus, moto…) é igual ao bairro. */
 const BEACH_OBSTACLES: Partial<Record<Kind, [number, () => P.ObstacleModel]>> = {
@@ -92,7 +100,19 @@ const praia: Theme = {
   ground: (s) => (s === 1 ? 0xf0dcaa : 0xb9a88e),
   statics: (L, zc) => B.sea(L, zc),
   block(s) {
-    if (s === -1) return bairro.block(-1);
+    if (s === -1) {
+      // a avenida: prédios altos com um recuo entre eles, de jardim com coqueiro ou amendoeira
+      const b = beachPool.predio(-1);
+      const gap = rnd(1.2, 3.2);
+      // dz conta do meio do pedaço (prédio + recuo): o prédio vem primeiro, o recuo depois
+      const items: Block['items'] = [{ obj: b.obj, x: b.x, dz: gap / 2 }];
+      if (gap > 2.2) {
+        const t = Math.random() < 0.6 ? beachPool.coqueiro() : P.pooled.tree();
+        items.push({ obj: t, x: rnd(-8, -7), dz: -b.len / 2 });
+      }
+      if (Math.random() < 0.12) items.push({ obj: P.pooled.bin(), x: -4.1, dz: gap / 2 });
+      return { len: b.len + gap, items };
+    }
     // do lado do mar: coqueiro no calçadão, quiosque, guarda-sóis na areia, de vez em quando o posto
     const items: Block['items'] = [];
     const r = Math.random();

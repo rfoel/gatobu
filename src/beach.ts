@@ -1,8 +1,8 @@
-// A praia: avenida beira-mar com prédios de um lado e, do outro, o calçadão de ondinhas, a areia e o mar. Os
+// A praia: avenida beira-mar com prédios altos de um lado e, do outro, o calçadão de ondinhas, a areia e o mar. Os
 // obstáculos são os mesmos do bairro com cara de praia (mesmo tamanho para a colisão, ver DIMS em src/rules.ts).
 import * as THREE from 'three';
-import { banner, canvas, stripes, tex } from './textures';
-import { kit, type ObstacleModel } from './props';
+import { banner, canvas, facade, FLOOR_H, FONT_BOLD, INK, SHOPS, stripes, tex } from './textures';
+import { type Built, kit, type ObstacleModel } from './props';
 import { DIMS } from './rules';
 import { col, mesh, outlineAll, texMat } from './toon';
 
@@ -210,6 +210,270 @@ export function sea(L: number, zc: number): THREE.Object3D[] {
   foam.rotation.x = -Math.PI / 2;
   foam.position.set(24, 0.09, zc);
   return [water, shallow, foam];
+}
+
+// ---------- prédios da orla ----------
+
+const OPX = 48; // pixels por unidade nas fachadas da orla
+const ORLA_WALLS = ['#f3efe6', '#ffffff', '#f4d9b8', '#a8d5c2', '#b9cbe8', '#f1c6d8', '#f6d98a', '#e8c4a8', '#d8e4e8'];
+const ORLA_NAMES = ['Ed. Maré Alta', 'Ed. Gaivota', 'Ed. Coral', 'Ed. Netuno', 'Ed. Ondina', 'Ed. Brisa do Mar', 'Ed. Atlântico', 'Ed. Estrela do Mar', 'Ed. Concha Azul', 'Ed. Farol'];
+const HOTELS = ['HOTEL BRISA', 'HOTEL MAR AZUL', 'POUSADA DO SOL', 'HOTEL ATLÂNTICO'];
+
+const texPools = new Map<string, THREE.Texture[]>();
+/** Até `n` texturas por chave, sorteadas e reaproveitadas. */
+function pooledTex(key: string, n: number, make: () => THREE.Texture): THREE.Texture {
+  let list = texPools.get(key);
+  if (!list) texPools.set(key, (list = []));
+  if (list.length < n) list.push(make());
+  return pick(list);
+}
+
+/** Um andar de apartamentos (a textura repete na altura): pastilha e portas de vidro da varanda. */
+function aptFloor(w: number, wall: string): THREE.CanvasTexture {
+  const W = w * OPX,
+    H = FLOOR_H * OPX;
+  const [c, ctx] = canvas(W, H);
+  ctx.fillStyle = wall;
+  ctx.fillRect(0, 0, W, H);
+  // pastilhinha
+  ctx.strokeStyle = 'rgba(60,40,40,0.07)';
+  ctx.lineWidth = 1;
+  for (let x = 0; x < W; x += 8) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, H);
+    ctx.stroke();
+  }
+  for (let y = 0; y < H; y += 8) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(W, y);
+    ctx.stroke();
+  }
+  const n = Math.max(2, Math.round(w / 2.4));
+  const bay = W / n;
+  for (let i = 0; i < n; i++) {
+    const ww = bay * 0.72,
+      x = bay * i + (bay - ww) / 2,
+      y = 0.45 * OPX,
+      h = 2.15 * OPX;
+    const g = ctx.createLinearGradient(0, y, 0, y + h);
+    g.addColorStop(0, '#4f86a8');
+    g.addColorStop(1, '#a9d4e4');
+    ctx.fillStyle = g;
+    ctx.fillRect(x, y, ww, h);
+    // cortina de um lado, às vezes
+    if (Math.random() < 0.5) {
+      ctx.fillStyle = pick(['#f7eedb', '#f6d98a', '#ee8a98', '#ffffff']);
+      ctx.fillRect(Math.random() < 0.5 ? x : x + ww * 0.7, y, ww * 0.3, h);
+    }
+    // reflexo
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.beginPath();
+    ctx.moveTo(x + ww * 0.15, y + h);
+    ctx.lineTo(x + ww * 0.45, y);
+    ctx.lineTo(x + ww * 0.6, y);
+    ctx.lineTo(x + ww * 0.3, y + h);
+    ctx.fill();
+    // caixilho de alumínio
+    ctx.strokeStyle = '#d9dde0';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(x, y, ww, h);
+    ctx.beginPath();
+    ctx.moveTo(x + ww / 2, y);
+    ctx.lineTo(x + ww / 2, y + h);
+    ctx.stroke();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(x - 3, y - 3, ww + 6, h + 6);
+  }
+  // laje entre os andares
+  ctx.fillStyle = 'rgba(255,255,255,0.5)';
+  ctx.fillRect(0, H - 7, W, 7);
+  ctx.fillStyle = INK;
+  ctx.fillRect(0, 0, 4, H);
+  ctx.fillRect(W - 4, 0, 4, H);
+  return tex(c, true);
+}
+
+/** Térreo do prédio: portaria de vidro com o nome do edifício e o gradil. */
+function portaria(w: number, wall: string): THREE.CanvasTexture {
+  const W = w * OPX,
+    H = FLOOR_H * OPX;
+  const [c, ctx] = canvas(W, H);
+  ctx.fillStyle = '#d8cfc2';
+  ctx.fillRect(0, 0, W, H);
+  // pedra no revestimento
+  ctx.strokeStyle = 'rgba(90,70,60,0.15)';
+  ctx.lineWidth = 2;
+  for (let y = 0; y < H; y += 18) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(W, y);
+    ctx.stroke();
+  }
+  // faixa da cor do prédio em cima
+  ctx.fillStyle = wall;
+  ctx.fillRect(0, 0, W, 0.35 * OPX);
+  // hall de vidro
+  const gw = Math.min(W * 0.5, 3 * OPX),
+    gx = (W - gw) / 2,
+    gy = 0.95 * OPX;
+  ctx.fillStyle = '#e9d9b0';
+  ctx.fillRect(gx, gy, gw, H - gy);
+  ctx.fillStyle = 'rgba(90,130,150,0.45)';
+  ctx.fillRect(gx, gy, gw, H - gy);
+  ctx.strokeStyle = '#3a3438';
+  ctx.lineWidth = 4;
+  for (let x = gx; x <= gx + gw + 1; x += gw / 3) {
+    ctx.beginPath();
+    ctx.moveTo(x, gy);
+    ctx.lineTo(x, H);
+    ctx.stroke();
+  }
+  ctx.strokeRect(gx, gy, gw, H - gy);
+  // nome do edifício
+  ctx.fillStyle = INK;
+  let size = 26;
+  const name = pick(ORLA_NAMES);
+  do ctx.font = `700 ${size--}px ${FONT_BOLD}`;
+  while (ctx.measureText(name).width > W * 0.8 && size > 10);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(name, W / 2, 0.66 * OPX);
+  // gradil na frente da garagem e do jardim
+  ctx.strokeStyle = '#2f3a3a';
+  ctx.lineWidth = 3;
+  const gt = H - 1.3 * OPX;
+  for (const [x0, x1] of [
+    [0, gx - 6],
+    [gx + gw + 6, W],
+  ]) {
+    ctx.beginPath();
+    ctx.moveTo(x0, gt);
+    ctx.lineTo(x1, gt);
+    ctx.stroke();
+    for (let x = x0 + 5; x < x1; x += 9) {
+      ctx.beginPath();
+      ctx.moveTo(x, gt);
+      ctx.lineTo(x, H);
+      ctx.stroke();
+    }
+  }
+  ctx.fillStyle = INK;
+  ctx.fillRect(0, 0, 4, H);
+  ctx.fillRect(W - 4, 0, 4, H);
+  return tex(c);
+}
+
+/** Letreiro comprido no alto do hotel. */
+function hotelSign(name: string, w: number): THREE.CanvasTexture {
+  const W = w * OPX,
+    H = 1.1 * OPX;
+  const [c, ctx] = canvas(W, H);
+  ctx.fillStyle = pick(['#2f6db5', '#c94f3d', '#2f7a5f']);
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#ffffff';
+  let size = 44;
+  do ctx.font = `800 ${size--}px ${FONT_BOLD}`;
+  while (ctx.measureText(name).width > W * 0.9 && size > 10);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(name, W / 2, H / 2 + 2);
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 6;
+  ctx.strokeRect(0, 0, W, H);
+  return tex(c);
+}
+
+/** Plano de frente para a rua (fachada) com a textura repetida `rep` vezes na altura. */
+function front(w: number, h: number, rep: number, map: THREE.Texture, side: -1 | 1, fx: number, y: number): THREE.Mesh {
+  const geo = cached(`orla${w}x${h}x${rep}`, () => {
+    const g = new THREE.PlaneGeometry(w, h);
+    const uv = g.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * rep);
+    return g;
+  });
+  const m = mesh(geo, texMat(map), false);
+  m.position.set(fx - side * 0.01, y, 0);
+  m.rotation.y = -side * (Math.PI / 2);
+  m.userData.noOutline = true;
+  return m;
+}
+
+/** Prédio alto da avenida beira-mar: térreo com portaria (ou comércio), andares de varanda e casa de máquinas. */
+export function predio(side: -1 | 1): Built {
+  const w = pick([6, 7, 8, 8, 9]);
+  const D = pick([8, 9, 10]);
+  const floors = pick([5, 6, 7, 8, 8, 9, 10, 12]);
+  const hotel = Math.random() < 0.18;
+  const wall = pick(ORLA_WALLS);
+  const wallHex = parseInt(wall.slice(1), 16);
+  const up = floors - 1;
+  const h = floors * FLOOR_H;
+  const g = new THREE.Group();
+  const body = mesh(box(D, h, w), col(wallHex));
+  body.position.y = h / 2;
+  g.add(body);
+  const fx = -side * (D / 2);
+  // térreo: portaria ou um comércio de frente para a praia
+  const shop = Math.random() < 0.35 ? pick(SHOPS) : undefined;
+  const ground = shop
+    ? pooledTex(`orlaloja${w}`, 4, () => facade({ w, floors: 1, wall, shop, door: 'open', brickTop: false }))
+    : pooledTex(`orlaport${w}|${wall}`, 2, () => portaria(w, wall));
+  g.add(front(w, FLOOR_H, 1, ground, side, fx, FLOOR_H / 2));
+  // marquise sobre a entrada
+  const mq = mesh(box(1.4, 0.18, w - 0.4), col(0xe8e2d6));
+  mq.position.set(fx - side * 0.7, FLOOR_H - 0.05, 0);
+  g.add(mq);
+  // andares de apartamento
+  const apt = pooledTex(`orlaapt${w}|${wall}`, 2, () => aptFloor(w, wall));
+  g.add(front(w, up * FLOOR_H, up, apt, side, fx, FLOOR_H + (up * FLOOR_H) / 2));
+  // varandas: laje e guarda-corpo de vidro (ou de alvenaria) em cada andar
+  const balcony = Math.random() < 0.75;
+  if (balcony) {
+    const glass = Math.random() < 0.6;
+    const railColor = glass ? 0x9fd0de : pick([0xffffff, 0xf3efe6, wallHex]);
+    const bw = w - 0.5;
+    for (let f = 1; f < floors; f++) {
+      const y = f * FLOOR_H;
+      const slab = mesh(box(1.1, 0.16, bw), col(0xf3efe6));
+      slab.position.set(fx - side * 0.55, y, 0);
+      g.add(slab);
+      const rail = mesh(box(0.06, 0.9, bw), col(railColor));
+      rail.position.set(fx - side * 1.07, y + 0.53, 0);
+      g.add(rail);
+    }
+  }
+  // platibanda, casa de máquinas e caixa d'água
+  const lip = mesh(box(D + 0.1, 0.4, w + 0.1), col(0xe8e2d6));
+  lip.position.y = h + 0.2;
+  g.add(lip);
+  const cm = mesh(box(3, 2.2, 2.6), col(wallHex));
+  cm.position.set(side * rnd(0.5, 1.5), h + 1.1, rnd(-w / 2 + 1.5, w / 2 - 1.5));
+  g.add(cm);
+  const cmTop = mesh(box(3.2, 0.2, 2.8), col(0xe8e2d6));
+  cmTop.position.copy(cm.position).setY(h + 2.3);
+  g.add(cmTop);
+  if (hotel) {
+    // letreiro no alto, de frente para a rua
+    const name = pick(HOTELS);
+    const sw = Math.min(w - 0.6, 6);
+    const sign = mesh(cached(`hotelsign${sw}`, () => new THREE.PlaneGeometry(sw, 1.1)), texMat(pooledTex(`hotel${name}${sw}`, 1, () => hotelSign(name, sw))), false);
+    sign.position.set(fx, h + 1.15, 0);
+    sign.rotation.y = -side * (Math.PI / 2);
+    sign.userData.noOutline = true;
+    g.add(sign);
+    for (const z of [-sw / 2 + 0.4, sw / 2 - 0.4]) {
+      const leg = mesh(box(0.08, 0.6, 0.08), col(0x8a8a90));
+      leg.position.set(fx + side * 0.05, h + 0.3, z);
+      g.add(leg);
+    }
+  }
+  const out = finish(g);
+  // o prédio fica com a frente na beira da calçada (x = ±6,2), qualquer que seja a profundidade
+  out.userData.x = side * (6.2 + D / 2);
+  return { obj: out, len: w };
 }
 
 // ---------- obstáculos com cara de praia ----------
