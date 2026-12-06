@@ -589,7 +589,10 @@ export function varal(): ObstacleModel {
   return { obj: g, kind: 'varal', yMin: 1.75, yMax: 5.2, len: 0.4, sway };
 }
 
-const BANNERS: [string[], string, string][] = [
+/** Recado de faixa: as linhas, a cor do pano e a da letra. */
+export type Banner = [string[], string, string];
+
+const BANNERS: Banner[] = [
   [['PARABÉNS', 'Dona Cida', '80 aninhos'], '#f7eedb', '#c94f3d'],
   [['FESTA', 'na laje', 'sábado'], '#f2c14e', '#3a2a30'],
   [['VENDE-SE', 'tratar', 'no bar'], '#ffffff', '#2f6db5'],
@@ -598,11 +601,11 @@ const BANNERS: [string[], string, string][] = [
   [['FORÇA', 'time', 'do bairro'], '#2f6db5', '#f6cf5c'],
 ];
 
-/** Faixa de pano entre dois paus: também só passa por baixo. */
-export function faixa(): ObstacleModel {
+/** Faixa de pano entre dois paus: também só passa por baixo. As fases trazem os próprios recados. */
+export function faixa(banners: readonly Banner[] = BANNERS): ObstacleModel {
   const g = new THREE.Group();
   posts(g, 4.4);
-  const [lines, bg, fg] = pick(BANNERS);
+  const [lines, bg, fg] = pick(banners);
   const ban = mesh(box(1.95, 2.45, 0.05), col(hex(bg)));
   ban.position.y = 1.85 + 2.45 / 2;
   g.add(ban);

@@ -1,18 +1,15 @@
 // São Paulo: rua comum do centro e dos bairros (prédios de concreto, tijolinho e pastilha, padaria embaixo, banca de
 // jornal na calçada, os fios) e, de vez em quando, um marco da cidade: cada um passa uma vez só por corrida (a
-// fila fica no tema, em src/themes.ts). Os obstáculos são os mesmos do bairro.
+// fila fica no tema, no fim deste arquivo). Os obstáculos são os mesmos do bairro.
 import * as THREE from 'three';
-import { front, OPX, pooledTex, portaria } from './beach';
-import { type Built, kit } from './props';
-import { canvas, facade, FLOOR_H, FONT_BOLD, INK, type Shop, SHOPS, tex } from './textures';
-import { cel, col, keyed, mesh, texMat } from './toon';
+import { portaria } from './beach';
+import { type Block, farBuildings, front, OPX, type Placed, placed, pooledTex, shuffle, type Theme } from './fase';
+import * as P from './props';
+import { kit } from './props';
+import { canvas, facade, FLOOR_H, FONT_BOLD, INK, type Shop, SHOPS, sidewalk, tex } from './textures';
+import { cel, col, keyed, mesh, proto, texMat } from './toon';
 
 const { finish, cached, box, cyl, ball, OUT_THIN, rnd, pick } = kit;
-
-/** Pedaço de rua com a posição do objeto (x absoluto): os prédios fundos e os marcos ficam mais para trás. */
-export interface Placed extends Built {
-  x: number;
-}
 
 // ---------- texturas ----------
 
@@ -333,44 +330,16 @@ function bancaSign(): THREE.CanvasTexture {
 
 /** Prédios ao longe, cinza-azulados, no lugar dos morros. */
 export function skyline(): THREE.Object3D {
-  const parts: THREE.BufferGeometry[] = [];
-  const cols = [0x9aa6b8, 0xa8b2c2, 0x8e9aae, 0xb4bcc8, 0x9ca2ae];
-  for (let i = 0; i < 140; i++) {
-    const x = rnd(-230, 230);
-    const z = rnd(-260, -190);
-    const w = rnd(6, 16),
-      h = rnd(12, 70) * (1 - Math.abs(x) / 400);
-    const b = new THREE.BoxGeometry(w, h, rnd(6, 14)).toNonIndexed();
-    b.translate(x, h / 2 - 2, z);
-    const c = new THREE.Color(pick(cols));
-    const n = b.getAttribute('position').count;
-    const arr = new Float32Array(n * 3);
-    for (let j = 0; j < n; j++) arr.set([c.r, c.g, c.b], j * 3);
-    b.setAttribute('color', new THREE.Float32BufferAttribute(arr, 3));
-    parts.push(b);
-  }
-  const geo = mergeAll(parts);
-  return new THREE.Mesh(geo, keyed('skyline', () => cel({ vertexColors: true, fog: false })));
-}
-function mergeAll(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
-  let total = 0;
-  for (const p of parts) total += p.getAttribute('position').count;
-  const pos = new Float32Array(total * 3),
-    nor = new Float32Array(total * 3),
-    colr = new Float32Array(total * 3);
-  let o = 0;
-  for (const p of parts) {
-    const n = p.getAttribute('position').count;
-    pos.set(p.getAttribute('position').array as Float32Array, o * 3);
-    nor.set(p.getAttribute('normal').array as Float32Array, o * 3);
-    colr.set(p.getAttribute('color').array as Float32Array, o * 3);
-    o += n;
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-  g.setAttribute('color', new THREE.BufferAttribute(colr, 3));
-  return g;
+  return farBuildings({
+    key: 'skyline',
+    n: 140,
+    x: [-230, 230],
+    z: [-260, -190],
+    w: [6, 16],
+    d: [6, 14],
+    h: (x) => rnd(12, 70) * (1 - Math.abs(x) / 400),
+    colors: [0x9aa6b8, 0xa8b2c2, 0x8e9aae, 0xb4bcc8, 0x9ca2ae],
+  });
 }
 
 // ---------- marcos da cidade ----------
@@ -750,3 +719,78 @@ function liberdade(): Placed {
 export const LANDMARKS: Record<string, (side: -1 | 1) => Placed> = { masp, copan, banespa, se, estaiada, luz, obelisco, liberdade };
 /** Marcos que atravessam a rua (x = 0): o lado que o chama continua com os prédios comuns atrás. */
 export const STREET_WIDE = new Set(['liberdade']);
+
+// ---------- a fase ----------
+
+const pool = {
+  predio: (s: -1 | 1) => placed(`sppredio${s}`, 16, () => predioSP(s)),
+  banca: (s: -1 | 1) => proto(`banca${s}`, 1, () => banca(s)),
+  landmark: (id: string, s: -1 | 1) =>
+    placed(`marco-${id}${s}`, 1, () => {
+      const b = LANDMARKS[id](s);
+      b.obj.userData.landmark = id;
+      return b;
+    }),
+};
+
+/** Os marcos que ainda vão passar nesta corrida, e quanto falta de rua até o próximo. */
+let landmarks: string[] = [];
+let untilLandmark = 0;
+let clear: { from: number; to: number } | null = null;
+
+export const sp: Theme = {
+  name: 'São Paulo',
+  walk: () => sidewalk(),
+  ground: () => 0xa8a49c,
+  block(s, z0, front) {
+    // um marco que atravessa a rua (a Liberdade) deixa os dois lados livres em [clear.to, clear.from]
+    if (clear && z0 > clear.to && z0 - clear.from < 12) {
+      // logo antes do marco: um respiro até o começo dele (sem prédio entrando no viaduto)
+      if (z0 <= clear.from + 0.01) return { len: z0 - clear.to, items: [] };
+      if (z0 - clear.from < 12) return { len: z0 - clear.from, items: [] };
+    }
+    // cada lado conta metade: a rua anda junto dos dois lados
+    const wide = STREET_WIDE.has(landmarks[0]);
+    // o marco largo começa onde o lado mais adiantado está, para não pegar prédio já posto do outro lado (se este
+    // lado está muito atrás, como no começo da fase, segue com prédios até chegar perto)
+    if (landmarks.length && untilLandmark <= 0 && !(wide && z0 - front > 12)) {
+      if (wide && z0 > front + 0.01) return { len: z0 - front, items: [] };
+      const id = landmarks.shift()!;
+      const m = pool.landmark(id, s);
+      untilLandmark = rnd(160, 280);
+      const items: Block['items'] = [{ obj: m.obj, x: m.x, dz: 0 }];
+      if (wide) {
+        clear = { from: z0, to: z0 - m.len };
+        // a cidade ao longe, dos dois lados do viaduto
+        for (const side of [-1, 1] as const)
+          for (let z = -m.len / 2; z < m.len / 2 - 6; ) {
+            const b = pool.predio(side);
+            items.push({ obj: b.obj, x: side * rnd(30, 36), dz: z + b.len / 2 });
+            z += b.len + rnd(2, 6);
+          }
+      }
+      return { len: m.len, items };
+    }
+    const b = pool.predio(s);
+    const gap = Math.random() < 0.25 ? rnd(0.3, 1.5) : 0.05;
+    const items: Block['items'] = [{ obj: b.obj, x: b.x, dz: gap / 2 }];
+    const r = Math.random();
+    if (r < 0.3) {
+      // árvore menor e perto do meio-fio, para a copa não entrar na marquise
+      const t = P.pooled.tree();
+      t.scale.setScalar(0.85);
+      items.push({ obj: t, x: s * 4.3, dz: rnd(-1, 1) });
+    } else if (r < 0.38) items.push({ obj: pool.banca(s), x: s * 5.2, dz: 0 });
+    else if (r < 0.46) items.push({ obj: P.pooled.orelhao(s), x: s * 5.6, dz: 0 });
+    else if (r < 0.56) items.push({ obj: P.pooled.bin(), x: s * 4.1, dz: 0 });
+    untilLandmark -= (b.len + gap) / 2;
+    return { len: b.len + gap, items };
+  },
+  poles: true,
+  backdrop: () => [skyline()],
+  reset(shown) {
+    landmarks = shuffle(Object.keys(LANDMARKS).filter((id) => !shown.includes(id)));
+    untilLandmark = rnd(40, 90);
+    if (!shown.length) clear = null;
+  },
+};

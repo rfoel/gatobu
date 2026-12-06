@@ -10,6 +10,7 @@ import type { Hint, Power } from './rules';
 import type { Look } from './shop';
 import { AHEAD, type Input, LANES, MAGNET_TIME, type RunStats, Sim, type SimObstacle, type SimPickup, STEP, Y_MID } from './sim';
 import { asphalt } from './textures';
+import { obstacleOf } from './fase';
 import { THEMES, type Theme, type ThemeId } from './themes';
 import { cel, col, mesh } from './toon';
 
@@ -137,6 +138,7 @@ export class Game {
   /** Menos tremida e sem piscar (preferência da pessoa ou do sistema). */
   reduceMotion = false;
   private theme: Theme = THEMES.bairro;
+  private themeKey: ThemeId = 'bairro';
   private mood: Mood = MOODS.dia;
   private scroll = 0;
   /** Scroll de quando a corrida começou (a Sim conta a partir de 0). */
@@ -314,7 +316,7 @@ export class Game {
 
   private buildHills() {
     this.hills.clear();
-    for (const [x, z, r, c] of this.theme.hills) {
+    for (const [x, z, r, c] of this.theme.hills ?? []) {
       const h = P.hill(r, c);
       h.position.set(x, -2, z);
       this.hills.add(h);
@@ -324,7 +326,8 @@ export class Game {
 
   /** Troca de fase (só no menu): refaz calçadas, chão, morros e os prédios dos lados. */
   setTheme(id: ThemeId) {
-    if (this.theme.id === id) return;
+    if (this.themeKey === id) return;
+    this.themeKey = id;
     this.theme = THEMES[id];
     this.theme.reset?.([]);
     for (const d of this.decos) this.world.remove(d.obj);
@@ -339,7 +342,7 @@ export class Game {
   }
 
   get themeId(): ThemeId {
-    return this.theme.id;
+    return this.themeKey;
   }
 
   /** Hora do dia e chuva (só desenho: não mexe na corrida). */
@@ -359,6 +362,7 @@ export class Game {
     if (this.rain) this.rain.visible = rain;
     // postes já na rua: acende ou apaga
     for (const d of this.decos) if (d.obj.userData.lamp) (d.obj.userData.lamp as THREE.Object3D).visible = m.lights;
+    for (const d of this.decos) for (const n of (d.obj.userData.neon as THREE.Object3D[] | undefined) ?? []) n.visible = m.lights;
     for (const o of this.obstacles) if (o.obj.userData.lamp) (o.obj.userData.lamp as THREE.Object3D).visible = m.lights;
   }
 
@@ -395,6 +399,13 @@ export class Game {
   private addDeco(obj: THREE.Object3D, x: number, z: number, near: number, sway?: THREE.Object3D[]) {
     obj.position.x = x;
     obj.position.z = z;
+    // néon dos prédios (os de Miami): acende junto com os postes
+    const neon = obj.children.filter((c) => c.userData.neon);
+    if (neon.length) {
+      const lights = this.mood.lights;
+      for (const n of neon) n.visible = lights;
+      obj.userData.neon = neon;
+    }
     this.world.add(obj);
     this.decos.push({ obj, near, sway });
   }
@@ -451,7 +462,7 @@ export class Game {
   }
 
   private spawnObstacle(o: SimObstacle) {
-    const m = this.theme.obstacle(o.kind);
+    const m = obstacleOf(this.themeKey, this.theme, o.kind);
     m.obj.position.set(LANES[o.lane], 0, this.zOf(o.s));
     // faróis acesos de quem vem na sua direção
     if (o.kind === 'kombi' || o.kind === 'onibus' || o.kind === 'carrosom' || o.kind === 'moto') this.lamp(m.obj, 0, 0.9, o.len / 2 + 0.2, o.kind === 'moto' ? 1.4 : 2.4);

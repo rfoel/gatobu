@@ -18,6 +18,9 @@ Gerenciador de pacotes: **pnpm**.
   usar `Math.random`, o tempo do quadro, `Math.exp`/`Math.sin` (variam entre navegadores) nem three.js; sorteio só
   com o `rand` da semente. Mudou a regra da corrida: as corridas abertas antes do deploy podem ser recusadas.
   Desenho, som e cenário ficam em `src/game.ts` e nos props, fora da `Sim`.
+- Fase nova: arquivo próprio com os objetos e o `Theme` (molde e peças comuns em `src/fase.ts`, exemplo em
+  `src/miami.ts`) e uma linha em `THEMES` (`src/themes.ts`), que já faz a aba do menu. Não mude a chave de uma fase
+  que já existe (vai no `localStorage` e no analytics).
 - Lojinha e missões (`src/shop.ts`, `src/missions.ts`): o servidor confere preço e posse por esse catálogo; não mude
   o `id` de um item já vendido.
 - Produção em gatobu.com. O push na `main` lança a versão e faz o deploy (GitHub Actions, `rfoel/gatobu`, privado).
