@@ -1,10 +1,12 @@
-// A praia: avenida beira-mar com prédios altos de um lado e, do outro, o calçadão de ondinhas, a areia e o mar. Os
+// Fase da praia: avenida beira-mar com prédios altos de um lado e, do outro, o calçadão de ondinhas, a areia e o mar. Os
 // obstáculos são os mesmos do bairro com cara de praia (mesmo tamanho para a colisão, ver DIMS em src/rules.ts).
 import * as THREE from 'three';
-import { banner, canvas, facade, FLOOR_H, FONT_BOLD, INK, SHOPS, stripes, tex } from './textures';
-import { type Built, kit, type ObstacleModel } from './props';
+import { type Block, front, once, OPX, type Placed, placed, pooledTex, type Theme } from './fase';
+import * as P from './props';
+import { type Banner, kit, type ObstacleModel } from './props';
 import { DIMS } from './rules';
-import { col, mesh, outlineAll, texMat } from './toon';
+import { banner, canvas, facade, FLOOR_H, FONT_BOLD, INK, SHOPS, sidewalk, stripes, tex } from './textures';
+import { col, mesh, outlineAll, proto, texMat } from './toon';
 
 const { finish, cached, box, rbox, cyl, ball, posts, OUT_THIN, rnd, pick } = kit;
 
@@ -214,19 +216,9 @@ export function sea(L: number, zc: number): THREE.Object3D[] {
 
 // ---------- prédios da orla ----------
 
-export const OPX = 48; // pixels por unidade nas fachadas da orla
 const ORLA_WALLS = ['#f3efe6', '#ffffff', '#f4d9b8', '#a8d5c2', '#b9cbe8', '#f1c6d8', '#f6d98a', '#e8c4a8', '#d8e4e8'];
 const ORLA_NAMES = ['Ed. Maré Alta', 'Ed. Gaivota', 'Ed. Coral', 'Ed. Netuno', 'Ed. Ondina', 'Ed. Brisa do Mar', 'Ed. Atlântico', 'Ed. Estrela do Mar', 'Ed. Concha Azul', 'Ed. Farol'];
 const HOTELS = ['HOTEL BRISA', 'HOTEL MAR AZUL', 'POUSADA DO SOL', 'HOTEL ATLÂNTICO'];
-
-const texPools = new Map<string, THREE.Texture[]>();
-/** Até `n` texturas por chave, sorteadas e reaproveitadas. */
-export function pooledTex(key: string, n: number, make: () => THREE.Texture): THREE.Texture {
-  let list = texPools.get(key);
-  if (!list) texPools.set(key, (list = []));
-  if (list.length < n) list.push(make());
-  return pick(list);
-}
 
 /** Um andar de apartamentos (a textura repete na altura): pastilha e portas de vidro da varanda. */
 function aptFloor(w: number, wall: string): THREE.CanvasTexture {
@@ -386,23 +378,8 @@ function hotelSign(name: string, w: number): THREE.CanvasTexture {
   return tex(c);
 }
 
-/** Plano de frente para a rua (fachada) com a textura repetida `rep` vezes na altura. */
-export function front(w: number, h: number, rep: number, map: THREE.Texture, side: -1 | 1, fx: number, y: number): THREE.Mesh {
-  const geo = cached(`orla${w}x${h}x${rep}`, () => {
-    const g = new THREE.PlaneGeometry(w, h);
-    const uv = g.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * rep);
-    return g;
-  });
-  const m = mesh(geo, texMat(map), false);
-  m.position.set(fx - side * 0.01, y, 0);
-  m.rotation.y = -side * (Math.PI / 2);
-  m.userData.noOutline = true;
-  return m;
-}
-
 /** Prédio alto da avenida beira-mar: térreo com portaria (ou comércio), andares de varanda e casa de máquinas. */
-export function predio(side: -1 | 1): Built {
+export function predio(side: -1 | 1): Placed {
   const w = pick([6, 7, 8, 8, 9]);
   const D = pick([8, 9, 10]);
   const floors = pick([5, 6, 7, 8, 8, 9, 10, 12]);
@@ -470,10 +447,8 @@ export function predio(side: -1 | 1): Built {
       g.add(leg);
     }
   }
-  const out = finish(g);
   // o prédio fica com a frente na beira da calçada (x = ±6,2), qualquer que seja a profundidade
-  out.userData.x = side * (6.2 + D / 2);
-  return { obj: out, len: w };
+  return { obj: finish(g), x: side * (6.2 + D / 2), len: w };
 }
 
 // ---------- obstáculos com cara de praia ----------
@@ -585,24 +560,68 @@ export function varalCangas(): ObstacleModel {
   return { obj: g, kind: 'varal', ...DIMS.varal, sway };
 }
 
-const BEACH_BANNERS: [string[], string, string][] = [
+const BEACH_BANNERS: Banner[] = [
   [['ALUGA-SE', 'cadeira e', 'guarda-sol'], '#f7eedb', '#2f6db5'],
   [['ALTINHA', 'domingo', 'às 8h'], '#f2c14e', '#3a2a30'],
   [['AULA DE', 'SURFE', 'tratar aqui'], '#2f6db5', '#f7eedb'],
   [['CAMARÃO', 'no', 'quiosque 4'], '#e0782a', '#fff6e0'],
 ];
 
-/** Faixa de pano com recado de praia. */
-export function faixaPraia(): ObstacleModel {
-  const g = new THREE.Group();
-  posts(g, 4.4);
-  const [lines, bg, fg] = pick(BEACH_BANNERS);
-  const ban = mesh(box(1.95, 2.45, 0.05), col(parseInt(bg.slice(1), 16)));
-  ban.position.y = 1.85 + 2.45 / 2;
-  g.add(ban);
-  const face = mesh(cached('bannerface', () => new THREE.PlaneGeometry(1.95, 2.45)), texMat(banner(lines, bg, fg)), false);
-  face.position.set(0, ban.position.y, 0.03);
-  face.userData.noOutline = true;
-  g.add(face);
-  return { obj: finish(g, OUT_THIN), kind: 'faixa', ...DIMS.faixa };
-}
+// ---------- a fase ----------
+
+const pool = {
+  coqueiro: () => proto('coqueiro', 6, coqueiro),
+  quiosque: (s: -1 | 1) => proto(`quiosque${s}`, 3, () => quiosque(s)),
+  guardaSol: () => proto('guardasol', 6, guardaSol),
+  salvaVidas: () => proto('salvavidas', 1, salvaVidas),
+  predio: (s: -1 | 1) => placed(`predio${s}`, 14, () => predio(s)),
+};
+/** Peças da praia que outras fases reaproveitam (o mar, o coqueiro, o guarda-sol, os obstáculos). */
+export const pooledBeach = pool;
+
+const calcadao = once(boardwalk);
+
+/** Avenida beira-mar com prédios altos de um lado e, do outro, o calçadão de ondinhas, a areia e o mar. */
+export const praia: Theme = {
+  name: 'Praia',
+  walk: (s) => (s === 1 ? calcadao() : sidewalk()),
+  ground: (s) => (s === 1 ? 0xf0dcaa : 0xb9a88e),
+  statics: (L, zc) => sea(L, zc),
+  block(s) {
+    if (s === -1) {
+      // a avenida: prédios altos com um recuo entre eles, de jardim com coqueiro ou amendoeira
+      const b = pool.predio(-1);
+      const gap = rnd(1.2, 3.2);
+      // dz conta do meio do pedaço (prédio + recuo): o prédio vem primeiro, o recuo depois
+      const items: Block['items'] = [{ obj: b.obj, x: b.x, dz: gap / 2 }];
+      if (gap > 2.2) {
+        const t = Math.random() < 0.6 ? pool.coqueiro() : P.pooled.tree();
+        items.push({ obj: t, x: rnd(-8, -7), dz: -b.len / 2 });
+      }
+      if (Math.random() < 0.12) items.push({ obj: P.pooled.bin(), x: -4.1, dz: gap / 2 });
+      return { len: b.len + gap, items };
+    }
+    // do lado do mar: coqueiro no calçadão, quiosque, guarda-sóis na areia, de vez em quando o posto
+    const items: Block['items'] = [];
+    const r = Math.random();
+    if (r < 0.22) items.push({ obj: pool.quiosque(1), x: 9, dz: 0 });
+    else if (r < 0.3) items.push({ obj: pool.salvaVidas(), x: 15, dz: 0 });
+    if (Math.random() < 0.7) items.push({ obj: pool.coqueiro(), x: rnd(5.4, 6.2), dz: rnd(-2, 2) });
+    for (let i = 0; i < 2; i++) if (Math.random() < 0.6) items.push({ obj: pool.guardaSol(), x: rnd(11, 21), dz: rnd(-3, 3) });
+    return { len: rnd(6, 9), items };
+  },
+  poles: true,
+  hills: [
+    [-70, -220, 46, 0x6fa87c],
+    [-10, -250, 36, 0x7fb48a],
+    [90, -240, 52, 0x5f9a70],
+    [150, -200, 30, 0x86b894],
+  ],
+  obstacles: {
+    barraca: [4, barracaCoco],
+    carrinho: [2, carrinhoSorvete],
+    cacamba: [3, cadeiras],
+    varal: [5, varalCangas],
+    faixa: [4, () => P.faixa(BEACH_BANNERS)],
+  },
+};

@@ -12,7 +12,7 @@ import { dailySeed, dayKey, type Hint } from './rules';
 import { cardImage } from './share';
 import { cleanLook, DEFAULT_LOOK, ITEMS, type Look } from './shop';
 import type { RunStats } from './sim';
-import type { ThemeId } from './themes';
+import { isThemeId, THEME_IDS, THEMES } from './themes';
 
 // o 3D (three.js) começa a baixar já, enquanto o menu e as fontes chegam
 const gameModule = import('./game');
@@ -224,17 +224,28 @@ async function boot() {
     look,
   );
   game.reduceMotion = settings.calm;
-  const savedTheme = load<ThemeId>(THEME_KEY);
-  if (savedTheme === 'praia' || savedTheme === 'sp') game.setTheme(savedTheme);
+  const savedTheme = load<string>(THEME_KEY);
+  if (isThemeId(savedTheme)) game.setTheme(savedTheme);
   const sky = (): TimeOfDay => (settings.clock ? timeOfDayNow() : 'dia');
   game.setAmbience(sky(), false);
+  // uma aba por fase, na ordem de THEMES
+  document.querySelector('.fases')!.replaceChildren(
+    ...THEME_IDS.map((id) => {
+      const b = document.createElement('button');
+      b.setAttribute('role', 'tab');
+      b.dataset.fase = id;
+      b.textContent = THEMES[id].name;
+      return b;
+    }),
+  );
   const renderThemeTabs = () => {
     for (const b of document.querySelectorAll<HTMLButtonElement>('[data-fase]')) b.setAttribute('aria-selected', String(b.dataset.fase === game.themeId));
   };
   renderThemeTabs();
   for (const b of document.querySelectorAll<HTMLButtonElement>('[data-fase]'))
     b.onclick = () => {
-      const id = b.dataset.fase as ThemeId;
+      const id = b.dataset.fase;
+      if (!isThemeId(id)) return;
       game.setTheme(id);
       save(THEME_KEY, id);
       renderThemeTabs();

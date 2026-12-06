@@ -105,9 +105,10 @@ Ao lançar, ele sobe o `package.json`, cria a tag `v0.x.y` e o Release no GitHub
   (`gatobu:tutorial` no `localStorage`).
 - **Desafio do dia**: o mesmo percurso para todo mundo no dia (semente tirada da data de Brasília), com ranking
   próprio. O melhor do dia neste navegador aparece no botão do menu.
-- **Fases**: *Bairro* e *Praia* (avenida beira-mar: prédios de um lado; calçadão de ondas, coqueiros, quiosques,
-  guarda-sóis e o mar do outro). A corrida é a mesma; muda o cenário e a cara de alguns obstáculos (barraca de coco,
-  carrinho de sorvete, carreta de cadeiras, varal de cangas, faixa de praia).
+- **Fases**: *Bairro*, *Praia* (avenida beira-mar: prédios de um lado; calçadão de ondas, coqueiros, quiosques,
+  guarda-sóis e o mar do outro), *São Paulo* (prédios do centro e os marcos da cidade, cada um uma vez por corrida)
+  e *Miami* (hotéis art déco com néon de um lado; gramado com palmeiras, guaritas de salva-vidas e o mar do outro).
+  A corrida é a mesma; muda o cenário e a cara de alguns obstáculos (barraca de coco, conversível, faixa…).
 - **Hora do dia**: entardecer (17h às 19h) e noite pela hora de Brasília, com os postes e faróis acesos; chuva em
   algumas corridas. Só desenho: não muda a corrida.
 - **Compartilhar**, no fim da corrida: o cupom vira imagem (1080 × 1350) e vai pelo menu de compartilhar do aparelho
@@ -132,8 +133,10 @@ Ao lançar, ele sobe o `package.json`, cria a tag `v0.x.y` e o Release no GitHub
 - `src/game.ts` — o jogo na tela: o urubu fica parado em z = 0 e a rua (grupo `world`) anda para +z. Desenha o
   que a `Sim` decide (com o scroll interpolado entre os passos), mais o cenário do tema, a câmera (que dá a volta
   por fora do urubu ao sair do menu), a hora do dia e a chuva.
-- `src/themes.ts` — as fases: o que vai dos lados da rua, chão, morros e a cara dos obstáculos. `src/beach.ts` tem
-  as peças da praia.
+- `src/fase.ts` — o molde de uma fase (`Theme`) e as peças que todas usam (pool com posição, fachada pintada,
+  prédios ao longe). Cada fase fica num arquivo com os objetos dela e o `Theme` no fim: `src/bairro.ts` (os objetos
+  estão em `src/props.ts`), `src/beach.ts`, `src/saopaulo.ts`, `src/miami.ts`. `src/themes.ts` é a lista, na ordem
+  das abas do menu.
 - `src/shop.ts`, `src/missions.ts` — catálogo da lojinha e missões/dias seguidos, usados pelo jogo e pelo servidor.
 - `src/panels.ts` — janelas de missões, lojinha e ajustes. `src/share.ts` — a imagem do cupom.
   `src/paper.ts` — o papel da tela (fora de `textures.ts` para o menu abrir antes do three.js).
@@ -175,6 +178,12 @@ objeto novo deve usar `col()` para as cores chapadas e entrar em `pooled`.
 
 ## Próximas fases
 
-Prontas: **bairro** e **praia**. Faltam Rio e São Paulo. Para fazer uma: um `Theme` em `src/themes.ts` (lados da
-rua, chão, morros e, se quiser, outra cara para os obstáculos, com o mesmo tamanho de `DIMS`) e os objetos num
-arquivo próprio, como `src/beach.ts`; depois uma aba nova no cupom do menu (`data-fase`).
+Prontas: **bairro**, **praia**, **São Paulo** e **Miami**. Falta o Rio. Para fazer uma:
+
+1. Um arquivo novo (copie `src/miami.ts`, o exemplo mais curto) com os objetos e, no fim, o `Theme`: calçada e chão
+   de cada lado, `block` (o próximo pedaço de cada lado da rua), e o que mais quiser: peças fixas (`statics`),
+   fundo (`hills`, `backdrop`), postes e bandeirinhas, e `obstacles` com outra cara para os obstáculos (no mesmo
+   tamanho de `DIMS`; a faixa só precisa dos recados: `P.faixa(RECADOS)`).
+2. A fase em `THEMES` (`src/themes.ts`). A aba do menu sai daí, com o `name` do `Theme`; a chave vai no
+   `localStorage` e no analytics.
+3. Néon ou janela que acende à noite: um `glow()` com `userData.neon = true` no objeto.
