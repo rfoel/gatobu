@@ -37,10 +37,15 @@ export default $config({
     const email = DOMAIN ? (isProd ? new sst.aws.Email('Email', { sender: DOMAIN }) : sst.aws.Email.get('Email', DOMAIN)) : null;
 
     // sem o CORS do API Gateway: ele não responde à origem "null" do frame da Cassette; a Lambda manda os cabeçalhos
-    // (server/api.ts) e responde o OPTIONS pela rota $default
+    // (server/api.ts) e responde o OPTIONS pela rota $default. Não basta `cors: false`: o SST manda um CORS vazio, e
+    // com qualquer CORS ligado o API Gateway joga fora os cabeçalhos da Lambda. Por isso o transform tira o bloco todo.
     const api = new sst.aws.ApiGatewayV2('Api', {
       domain: isProd && DOMAIN ? `api.${DOMAIN}` : undefined,
-      cors: false,
+      transform: {
+        api: (args) => {
+          delete args.corsConfiguration;
+        },
+      },
     });
     api.route('$default', {
       handler: 'server/lambda.handler',
