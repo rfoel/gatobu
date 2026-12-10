@@ -1,0 +1,123 @@
+{
+  "schema": "cassette.game/2",
+  "slug": "gatobu",
+  "title": "Gatobu",
+  "tagline": "A cat riding a vulture through a Brazilian neighborhood: an endless runner where you dodge vans, buses, market stalls and clotheslines.",
+  "description": "A ginger cat in aviator goggles rides a vulture low over a Brazilian neighborhood. Switch lanes, climb and swoop to dodge Kombi vans, buses, street-market stalls and clotheslines, and grab the little fish along the way.\n\n- **Four stages:** Neighborhood, Beach, São Paulo and Miami\n- **Daily challenge:** the same run for everyone, with its own leaderboard\n- **Daily missions** and a **shop** of cosmetics you buy with the fish you collect\n- **Leaderboards** for today and all time (sign in with your email, no password)\n- Play with the arrow keys or by swiping on your phone\n\nThe game's text is in Brazilian Portuguese, but you can play without reading a word: swipe or use the arrows and don't crash.",
+  "genres": [
+    "arcade",
+    "casual",
+    "racing"
+  ],
+  "tags": [
+    "endless-runner",
+    "3d",
+    "cat",
+    "brazil",
+    "leaderboard",
+    "daily-challenge"
+  ],
+  "stage": "released",
+  "orientation": "any",
+  "devices": {
+    "desktop": "full",
+    "phone": "full",
+    "tablet": "full"
+  },
+  "controls": {
+    "keyboard": "supported",
+    "touch": "supported",
+    "mouse": "unsupported",
+    "gamepad": "unsupported"
+  },
+  "players": {
+    "min": 1,
+    "max": 1,
+    "modes": [
+      "single"
+    ]
+  },
+  "structure": {
+    "kind": "endless"
+  },
+  "playtime": {
+    "endless": true,
+    "sessionMinutes": 5,
+    "totalMinutes": null
+  },
+  "progress": "cloud",
+  "languages": [
+    {
+      "code": "pt-BR",
+      "interface": true,
+      "audio": false,
+      "subtitles": false
+    }
+  ],
+  "audio": {
+    "music": false,
+    "soundEffects": true,
+    "voice": false,
+    "playableMuted": true
+  },
+  "accessibility": {
+    "reducedMotion": true,
+    "oneHandedPlay": true,
+    "notes": "Reduced-motion option (no screen shake or flashing) and on-screen buttons for players who prefer tapping to swiping."
+  },
+  "connectivity": {
+    "requiresAccount": false,
+    "worksOffline": true
+  },
+  "links": {
+    "website": "https://gatobu.com"
+  },
+  "pricing": {
+    "type": "free"
+  },
+  "aiDisclosure": {
+    "code": "assisted",
+    "art": "assisted",
+    "audio": "assisted",
+    "music": "none",
+    "voice": "none",
+    "text": "assisted",
+    "liveGeneration": false
+  },
+  "contentRating": {
+    "violence": "none",
+    "bloodGore": "none",
+    "fear": "none",
+    "language": "none",
+    "sexual": "none",
+    "substances": "none",
+    "gambling": "none",
+    "discrimination": "none",
+    "purchases": "none",
+    "interaction": {
+      "interacts": false,
+      "chat": false,
+      "multiplayer": false,
+      "playerContent": false
+    },
+    "onlineServices": {
+      "uses": true,
+      "services": [
+        "Gatobu server (api.gatobu.com): email account, leaderboards, missions and shop",
+        "Pegada (pegada.dev): cookie-free stats and feedback form",
+        "Google Fonts"
+      ]
+    }
+  },
+  "media": {
+    "box": "media/box.jpg",
+    "icon": "media/icon.png",
+    "cover": "media/shot-1.jpg",
+    "screenshots": [
+      "media/shot-1.jpg",
+      "media/shot-2.jpg",
+      "media/shot-3.jpg",
+      "media/shot-4.jpg"
+    ]
+  }
+}

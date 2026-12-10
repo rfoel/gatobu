@@ -72,6 +72,20 @@ O deploy é feito pelo GitHub Actions a cada push na `main` (`.github/workflows/
 pnpm run deploy     # = sst deploy --stage production ("pnpm deploy" sozinho é um comando do pnpm)
 ```
 
+### Cassette (cassette.gg)
+
+O jogo também está na Cassette, em https://cassette.gg/g/gatobu. Lá ele roda num frame sem origem (`null`), com o
+`localStorage` deles: por isso o CORS da API é feito pela Lambda (`server/api.ts`), não pelo API Gateway. O build é
+à parte e não vai pelo push na `main`:
+
+```bash
+pnpm build:cassette  # gera gatobu-cassette.zip (caminhos relativos, script da Cassette, sem service worker, API do .env.cassette)
+```
+
+A ficha da loja (textos em inglês) fica em `cassette/metadata.json` e as imagens em `cassette/media/` (vão no zip).
+Para publicar, o zip sobe para `POST https://cassette.gg/v1/games/gatobu/builds`, com um token do estúdio. O passo a
+passo está em https://cassette.gg/agents/guide.md.
+
 ## Versões
 
 As versões saem sozinhas pelo [semantic-release](https://semantic-release.gitbook.io) no push para a `main`

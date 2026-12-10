@@ -10,6 +10,7 @@
     "build": "tsc -p . && tsc -p server && vite build",
     "test": "tsx --test test/*.test.ts",
     "build:web": "vite build",
+    "build:cassette": "vite build --mode cassette && cp -R cassette/media dist-cassette/ && cd dist-cassette && rm -f ../gatobu-cassette.zip && zip -qr ../gatobu-cassette.zip .",
     "preview": "vite preview",
     "deploy": "sst deploy --stage production",
     "emails": "email dev --dir server/emails --port 3001"

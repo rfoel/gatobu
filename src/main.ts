@@ -345,7 +345,7 @@ async function boot() {
   /** Manda o cupom como imagem pelo menu de compartilhar do aparelho (ou só o texto, ou copia). */
   async function share() {
     if (!last) return;
-    const url = `${location.origin}/`;
+    const url = import.meta.env.MODE === 'cassette' ? 'https://cassette.gg/g/gatobu' : `${location.origin}/`;
     const where = mode === 'desafio' ? ` no desafio do dia (${dayLabel(runDay)})` : '';
     const text = `Voei ${fmt(last.distance)} m montado no urubu${where} e peguei ${fmt(last.fish)} peixinhos no Gatobu. Consegue mais?`;
     const copy = async () => {
@@ -602,6 +602,11 @@ async function boot() {
   requestAnimationFrame(loop);
 }
 
+// Na Cassette (build `pnpm build:cassette`) o localStorage deles só fica pronto depois de Cassette.ready, e
+// Cassette.started() tira a tela de carregamento deles
+declare const Cassette: { ready: Promise<unknown>; started(): void };
+const cassette = import.meta.env.MODE === 'cassette';
+
 /** Tira a tela de abertura depois de dois quadros (o primeiro desenho do 3D já está na tela). */
 function hideSplash() {
   const s = document.getElementById('splash');
@@ -609,13 +614,14 @@ function hideSplash() {
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
       s.classList.add('fora');
+      if (cassette) Cassette.started();
       s.addEventListener('transitionend', () => s.remove(), { once: true });
       setTimeout(() => s.remove(), 800);
     }),
   );
 }
 
-boot().catch((e: unknown) => {
+(cassette ? Cassette.ready.then(boot) : boot()).catch((e: unknown) => {
   document.getElementById('splash')?.remove();
   // sem WebGL ou com o navegador muito velho: avisa em vez de deixar a tela azul parada
   track('erro_ao_carregar', { erro: String((e as Error)?.message ?? e).slice(0, 100) });
@@ -626,7 +632,7 @@ boot().catch((e: unknown) => {
 });
 
 // app instalável e que abre sem internet (o jogo não precisa do servidor para rodar)
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
+if (import.meta.env.PROD && import.meta.env.MODE !== 'cassette' && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
     // o que esta abertura já baixou (JS, CSS, a parte do jogo, fontes) vai para o cache agora: sem isso só ficaria

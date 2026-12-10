@@ -3,3 +3,5 @@ dist
 .DS_Store
 .sst
 sst-env.d.ts
+dist-cassette
+gatobu-cassette.zip
