@@ -87,8 +87,9 @@ O `cassette/cassette.json` declara o ranking de vitrine `recorde` (metros), que 
 manda a corrida para ele só depois que o nosso servidor a refez e aceitou (`showcase` em `src/main.ts`). O ranking
 que vale continua sendo o nosso. Lá, o jogador precisa estar logado na Cassette; sem isso, o recorde fica guardado
 e vai junto na próxima corrida aceita.
-Para publicar, o zip sobe para `POST https://cassette.gg/v1/games/gatobu/builds`, com um token do estúdio. O passo a
-passo está em https://cassette.gg/agents/guide.md.
+A cada versão nova, o job `cassette` do Release sobe o zip depois do deploy
+(`POST https://cassette.gg/v1/games/gatobu/builds`, com a chave de agente do estúdio no secret `CASSETTE_AGENT_KEY`; a
+chave vale 180 dias desde o último uso). O passo a passo está em https://cassette.gg/agents/guide.md.
 
 ## Versões
 
