@@ -1,0 +1,3 @@
+{
+  "leaderboards": [{ "id": "recorde", "title": "Best run (meters)", "order": "desc", "min": 1, "max": 10000000 }]
+}

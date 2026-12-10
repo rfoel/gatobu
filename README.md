@@ -83,6 +83,10 @@ pnpm build:cassette  # gera gatobu-cassette.zip (caminhos relativos, script da C
 ```
 
 A ficha da loja (textos em inglês) fica em `cassette/metadata.json` e as imagens em `cassette/media/` (vão no zip).
+O `cassette/cassette.json` declara o ranking de vitrine `recorde` (metros), que aparece na página da loja: o jogo
+manda a corrida para ele só depois que o nosso servidor a refez e aceitou (`showcase` em `src/main.ts`). O ranking
+que vale continua sendo o nosso. Lá, o jogador precisa estar logado na Cassette; sem isso, o recorde fica guardado
+e vai junto na próxima corrida aceita.
 Para publicar, o zip sobe para `POST https://cassette.gg/v1/games/gatobu/builds`, com um token do estúdio. O passo a
 passo está em https://cassette.gg/agents/guide.md.
 

@@ -335,6 +335,7 @@ async function boot() {
       show('over-rank-seed', r.rank.seed, r.best.seed);
       showMissionLines(r.completed.map((m) => `missão cumprida: ${m.text.toLowerCase()} · +${m.reward} peixinhos`));
       if (r.completed.length) haptic('win');
+      if (import.meta.env.MODE === 'cassette') void showcase(r.distance);
       void account.refresh().then(showBest);
     } catch (e) {
       note.textContent = errorText(e instanceof ApiError ? e.code : 'error');
@@ -604,8 +605,29 @@ async function boot() {
 
 // Na Cassette (build `pnpm build:cassette`) o localStorage deles só fica pronto depois de Cassette.ready, e
 // Cassette.started() tira a tela de carregamento deles
-declare const Cassette: { ready: Promise<unknown>; started(): void };
+interface CassetteClient {
+  leaderboards: { submit(board: string, score: number): Promise<{ best: number; rank: number } | null> };
+}
+declare const Cassette: { ready: Promise<CassetteClient>; started(): void };
 const cassette = import.meta.env.MODE === 'cassette';
+const SHOWCASE_KEY = 'gatobu:cassette-recorde';
+
+/**
+ * Ranking de vitrine na página da Cassette (board "recorde" em cassette/cassette.json). Só recebe corrida que o nosso
+ * servidor refez e aceitou; o ranking que vale é o nosso. Sem login na Cassette o submit dá null: o recorde fica
+ * guardado e vai junto na próxima corrida aceita.
+ */
+async function showcase(distance: number) {
+  const pending = Math.max(distance, load<number>(SHOWCASE_KEY) ?? 0);
+  if (pending < 1) return;
+  try {
+    const sent = await (await Cassette.ready).leaderboards.submit('recorde', pending);
+    if (sent) localStorage.removeItem(SHOWCASE_KEY);
+    else save(SHOWCASE_KEY, pending);
+  } catch {
+    save(SHOWCASE_KEY, pending);
+  }
+}
 
 /** Tira a tela de abertura depois de dois quadros (o primeiro desenho do 3D já está na tela). */
 function hideSplash() {
