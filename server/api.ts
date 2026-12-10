@@ -29,7 +29,8 @@ export interface HttpOut {
   body: string;
 }
 
-/** O site (gatobu.com) chama a API em outro domínio (api.gatobu.com): precisa de CORS. */
+/** O site (gatobu.com) chama a API em outro domínio (api.gatobu.com): precisa de CORS. Quem responde é a Lambda, não o
+ * API Gateway: o CORS dele ignora a origem "null" do frame da Cassette (cassette.gg), onde o jogo também roda. */
 const CORS = {
   'access-control-allow-origin': '*',
   'access-control-allow-methods': 'GET, POST, OPTIONS',
@@ -39,7 +40,7 @@ const CORS = {
 
 const json = (status: number, data: unknown): HttpOut => ({
   status,
-  headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+  headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'access-control-allow-origin': '*' },
   body: JSON.stringify(data),
 });
 

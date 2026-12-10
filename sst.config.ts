@@ -36,14 +36,11 @@ export default $config({
 
     const email = DOMAIN ? (isProd ? new sst.aws.Email('Email', { sender: DOMAIN }) : sst.aws.Email.get('Email', DOMAIN)) : null;
 
+    // sem o CORS do API Gateway: ele não responde à origem "null" do frame da Cassette; a Lambda manda os cabeçalhos
+    // (server/api.ts) e responde o OPTIONS pela rota $default
     const api = new sst.aws.ApiGatewayV2('Api', {
       domain: isProd && DOMAIN ? `api.${DOMAIN}` : undefined,
-      cors: {
-        allowOrigins: ['*'],
-        allowMethods: ['GET', 'POST'],
-        allowHeaders: ['authorization', 'content-type'],
-        maxAge: '1 day',
-      },
+      cors: false,
     });
     api.route('$default', {
       handler: 'server/lambda.handler',
