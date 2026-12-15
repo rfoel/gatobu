@@ -32,6 +32,12 @@ export default $config({
       // rankings: lb = "ALL" (geral) ou "DAY#<data>" (do dia), ordenados pela nota
       globalIndexes: { Leaderboard: { hashKey: 'lb', rangeKey: 'rating' } },
       ttl: 'expiresAt',
+      // Teto de vazão contra abuso (o pico real é ~1 leitura e ~1 escrita por segundo): passou, a chamada falha em vez de cobrar
+      transform: {
+        table: (args) => {
+          args.onDemandThroughput = { maxReadRequestUnits: 500, maxWriteRequestUnits: 100 };
+        },
+      },
     });
 
     const email = DOMAIN ? (isProd ? new sst.aws.Email('Email', { sender: DOMAIN }) : sst.aws.Email.get('Email', DOMAIN)) : null;
@@ -45,6 +51,10 @@ export default $config({
         api: (args) => {
           delete args.corsConfiguration;
         },
+        // Limite de requisições para todos os clientes juntos (não por IP), contra abuso: o pico real é ~4 por segundo
+        stage: (args) => {
+          args.defaultRouteSettings = { throttlingRateLimit: 50, throttlingBurstLimit: 100 };
+        },
       },
     });
     api.route('$default', {
@@ -52,6 +62,8 @@ export default $config({
       runtime: 'nodejs22.x',
       memory: '512 MB',
       timeout: '10 seconds',
+      // No máximo 100 execuções ao mesmo tempo (o pico real é 31): segura o custo se alguém martelar a API
+      concurrency: { reserved: 100 },
       link: [table, ...(email ? [email] : [])],
       // SITE_URL: de onde o email puxa o logo (public/email/logo.png)
       environment: DOMAIN ? { MAIL_FROM: `Gatobu <noreply@${DOMAIN}>`, SITE_URL: `https://${DOMAIN}` } : {},
