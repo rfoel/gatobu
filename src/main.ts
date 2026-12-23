@@ -1,16 +1,14 @@
 import './style.css';
-import { Account } from './account';
 import { track } from './analytics';
 import { Sound } from './audio';
-import type { RunRecord, TimeOfDay } from './game';
-import { applyRun, currentStreak, type MissionProgress, nextStreak, type Streak, viewMissions } from './missions';
-import { api, ApiError, errorText, type RunResult } from './net';
-import { loadSettings, openMissions, openSettings, openShop, type Settings, type ShopState } from './panels';
+import { buy, equip, finishRun, openCofre } from './cofre';
+import type { TimeOfDay } from './game';
+import { currentStreak, viewMissions } from './missions';
+import { loadSettings, openMissions, openSettings, openShop, type Settings } from './panels';
 import { haptic, setHaptics } from './haptics';
 import { paperDataURL } from './paper';
 import { dailySeed, dayKey, type Hint } from './rules';
 import { cardImage } from './share';
-import { cleanLook, DEFAULT_LOOK, ITEMS, type Look } from './shop';
 import type { RunStats } from './sim';
 import { isThemeId, THEME_IDS, THEMES } from './themes';
 
@@ -24,13 +22,9 @@ const BEST_KEY = 'gatobu:best';
 const TUTORIAL_KEY = 'gatobu:tutorial';
 /** Melhor corrida no desafio de hoje, neste navegador. */
 const DAILY_KEY = 'gatobu:desafio';
-/** Missões e dias seguidos de quem joga sem conta (com conta, vale o que o servidor guarda). */
-const MISSIONS_KEY = 'gatobu:missoes';
-const STREAK_KEY = 'gatobu:sequencia';
+/** Peixinhos, enfeites, capacete, missões e dias seguidos (src/cofre.ts). */
+const COFRE_KEY = 'gatobu:cofre';
 const THEME_KEY = 'gatobu:fase';
-/** O evento veio de dentro do widget de feedback do Pegada (Shadow DOM: o alvo é o host). */
-const inFeedback = (t: EventTarget | null) => t instanceof Element && !!t.closest('[data-pegada-feedback]');
-const LOOK_KEY = 'gatobu:visual';
 
 type Mode = 'livre' | 'desafio';
 
@@ -61,8 +55,6 @@ interface DailyBest extends Best {
   day: string;
 }
 
-
-const withTimeout = <T,>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<never>((_, no) => setTimeout(() => no(new ApiError('offline')), ms))]);
 
 const SOUND_ON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
 const SOUND_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9l5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
@@ -95,9 +87,11 @@ async function boot() {
     const d = load<DailyBest>(DAILY_KEY);
     return d && d.day === today() ? d : null;
   };
-  const localMissions = () => load<MissionProgress>(MISSIONS_KEY);
-  const localStreak = () => currentStreak(load<Streak>(STREAK_KEY), today());
-  const streakNow = () => (account.ranked ? (account.user?.streak ?? 0) : localStreak());
+  let cofre = openCofre(load(COFRE_KEY));
+  const setCofre = (c: typeof cofre) => {
+    cofre = c;
+    save(COFRE_KEY, c);
+  };
   const showBest = () => {
     $('best').textContent = fmt(best.distance);
     $('best-fish').textContent = fmt(best.fish);
@@ -105,50 +99,10 @@ async function boot() {
     const d = new Date();
     $('menu-date').textContent = `${d.toLocaleDateString('pt-BR')} ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
     const daily = dailyBest();
-    const streak = streakNow();
+    const streak = currentStreak(cofre.streak, today());
     $('daily-best').textContent = [daily ? `${fmt(daily.distance)} m` : '', streak > 1 ? `${streak} dias` : ''].filter(Boolean).map((t) => `· ${t}`).join(' ');
   };
 
-  /** Capacete comprado na lojinha (sem conta, nenhum): a próxima corrida começa com ele. */
-  const helmetsLeft = () => (account.ranked ? (account.user?.helmets ?? 0) : 0);
-
-  // ---------- visual (lojinha) ----------
-  const allIds = ITEMS.map((i) => i.id);
-  let look: Look = cleanLook(load<Look>(LOOK_KEY), allIds);
-  const setLook = (l: Look) => {
-    if (JSON.stringify(l) === JSON.stringify(look)) return;
-    look = l;
-    save(LOOK_KEY, l);
-    game.setLook(l);
-  };
-
-  // ---------- conta e ranking ----------
-  const account = new Account(() => {
-    const btn = $('account-btn');
-    btn.hidden = !account.online;
-    syncFeedbackEmail();
-    btn.textContent = account.user?.username ?? (account.user ? 'Escolher nome' : 'Entrar');
-    btn.classList.toggle('logado', !!account.user?.username);
-    $('ranking-btn').hidden = !account.online;
-    // o recorde da conta vale mais que o deste navegador
-    const srv = account.user?.best;
-    if (srv && srv.distance > best.distance) {
-      best = { distance: srv.distance, fish: Math.max(best.fish, srv.fish) };
-      save(BEST_KEY, best);
-    }
-    // o visual é o da conta; saiu da conta, volta ao padrão
-    if (account.user) setLook(account.user.look);
-    else if (account.online) setLook(cleanLook(look, []));
-    showBest();
-  });
-  $('account-btn').onclick = () => (account.user?.username ? account.openAccount() : account.openLogin());
-  $('ranking-btn').onclick = () => {
-    track('ranking_aberto');
-    account.openRanking();
-  };
-
-  /** Corrida aberta no servidor (só com conta): o id e o dia em que começou. */
-  let runId: string | null = null;
   /** Modo da corrida de agora (o "De novo" repete) e o dia em que ela começou. */
   let mode: Mode = 'livre';
   let runDay = '';
@@ -221,7 +175,7 @@ async function boot() {
       },
       onOver: over,
     },
-    look,
+    cofre.look,
   );
   game.reduceMotion = settings.calm;
   const savedTheme = load<string>(THEME_KEY);
@@ -251,7 +205,6 @@ async function boot() {
       renderThemeTabs();
       track('fase_escolhida', { fase: id });
     };
-  void account.init();
   showBest();
 
   if (import.meta.env.DEV) (window as unknown as { gatobu: unknown }).gatobu = game;
@@ -261,7 +214,7 @@ async function boot() {
   const renderSound = () => ($('btn-sound').innerHTML = sound.muted ? SOUND_OFF : SOUND_ON);
   renderSound();
 
-  function over(stats: RunStats, record: RunRecord) {
+  function over(stats: RunStats) {
     sound.stopMusic();
     $('hud').hidden = true;
     $('magnet').hidden = true;
@@ -298,55 +251,20 @@ async function boot() {
       fase: game.themeId,
       tutorial,
       recorde: isRecord,
-      logado: account.ranked,
     });
-    for (const id of ['over-rank-line', 'over-rank-day', 'over-rank-all', 'over-rank-seed', 'over-rank-note']) $(id).hidden = true;
-    showMissionLines([]);
-    $('over-login').hidden = !account.online || account.ranked;
+    const r = finishRun(cofre, stats, mode, today(), runDay);
+    setCofre(r.cofre);
+    showMissionLines(r.completed.map((m) => `missão cumprida: ${m.text.toLowerCase()} · +${m.reward} peixinhos`));
+    if (r.completed.length) haptic('win');
     $('over').hidden = false;
     $('again').focus();
-    const id = runId;
-    runId = null;
-    if (id) void submitRun(id, record);
-    else localProgress(stats);
     showBest();
-  }
-
-  /** Sem conta (ou sem servidor): missões e dias seguidos ficam neste navegador, sem prêmio. */
-  function localProgress(stats: RunStats) {
-    const day = today();
-    const { progress, completed } = applyRun(localMissions(), day, stats, mode);
-    save(MISSIONS_KEY, progress);
-    if (mode === 'desafio') save(STREAK_KEY, nextStreak(load<Streak>(STREAK_KEY), runDay));
-    showMissionLines(completed.map((m) => `missão cumprida: ${m.text.toLowerCase()}${account.online ? ` (com conta, +${m.reward} peixinhos)` : ''}`));
-  }
-
-  async function submitRun(id: string, record: RunRecord) {
-    const note = $('over-rank-note');
-    $('over-rank-line').hidden = false;
-    try {
-      const r: RunResult = await api.finishRun(id, { inputs: record.inputs, tutorial: record.tutorial });
-      const show = (el: string, rank: number | null, isBest: boolean) => {
-        $(el).hidden = rank === null;
-        $(el).querySelector('b')!.textContent = rank === null ? '' : `#${rank}${isBest ? ' novo' : ''}`;
-      };
-      show('over-rank-day', r.rank.day, r.best.day);
-      show('over-rank-all', r.rank.all, r.best.all);
-      show('over-rank-seed', r.rank.seed, r.best.seed);
-      showMissionLines(r.completed.map((m) => `missão cumprida: ${m.text.toLowerCase()} · +${m.reward} peixinhos`));
-      if (r.completed.length) haptic('win');
-      if (import.meta.env.MODE === 'cassette') void showcase(r.distance);
-      void account.refresh().then(showBest);
-    } catch (e) {
-      note.textContent = errorText(e instanceof ApiError ? e.code : 'error');
-      note.hidden = false;
-    }
   }
 
   /** Manda o cupom como imagem pelo menu de compartilhar do aparelho (ou só o texto, ou copia). */
   async function share() {
     if (!last) return;
-    const url = import.meta.env.MODE === 'cassette' ? 'https://cassette.gg/g/gatobu' : `${location.origin}/`;
+    const url = import.meta.env.MODE === 'cassette' ? 'https://cassette.gg/g/gatobu' : `${location.origin}${import.meta.env.BASE_URL}`;
     const where = mode === 'desafio' ? ` no desafio do dia (${dayLabel(runDay)})` : '';
     const text = `Voei ${fmt(last.distance)} m montado no urubu${where} e peguei ${fmt(last.fish)} peixinhos no Gatobu. Consegue mais?`;
     const copy = async () => {
@@ -375,36 +293,16 @@ async function boot() {
     }
   }
 
-  let starting = false;
-  const busy = (on: boolean) => {
-    for (const id of ['play', 'daily-btn', 'again']) ($(id) as HTMLButtonElement).disabled = on;
-  };
-  const play = async (m: Mode = mode) => {
-    if (starting) return;
-    starting = true;
+  const play = (m: Mode = mode) => {
     sound.unlock();
     mode = m;
     runDay = today();
     tutorial = m === 'livre' && !load<boolean>(TUTORIAL_KEY);
-    // com conta, a semente vem do servidor (que refaz a corrida no fim); sem resposta rápida, corre fora do ranking
-    let seed = m === 'desafio' ? dailySeed(runDay) : Math.floor(Math.random() * 2 ** 32);
-    runId = null;
-    let helmet = false;
-    if (account.ranked) {
-      busy(true);
-      try {
-        const r = await withTimeout(api.startRun(m, helmetsLeft() > 0), 2500);
-        runId = r.id;
-        seed = r.seed;
-        runDay = r.day;
-        helmet = r.helmet;
-        if (account.user) account.user.helmets = r.helmets;
-      } catch {
-        toast('Sem servidor: fora do ranking', 1400);
-      }
-      busy(false);
-    }
-    track('corrida_iniciada', { de_novo: game.phase === 'over', logado: account.ranked, modo: m, fase: game.themeId, tutorial, capacete: helmet });
+    const seed = m === 'desafio' ? dailySeed(runDay) : Math.floor(Math.random() * 2 ** 32);
+    // o capacete comprado na lojinha é gasto quando a corrida começa
+    const helmet = cofre.helmets > 0;
+    if (helmet) setCofre({ ...cofre, helmets: cofre.helmets - 1 });
+    track('corrida_iniciada', { de_novo: game.phase === 'over', modo: m, fase: game.themeId, tutorial, capacete: helmet });
     sound.start();
     sound.startMusic();
     $('menu').hidden = true;
@@ -414,7 +312,6 @@ async function boot() {
     $('pad').hidden = !settings.pad;
     game.setAmbience(sky(), settings.rain && Math.random() < 0.18);
     game.start({ seed, tutorial, helmet });
-    starting = false;
   };
   const pause = (on: boolean) => {
     if (game.phase !== 'play') return;
@@ -438,11 +335,10 @@ async function boot() {
     showBest();
   };
 
-  $('play').onclick = () => void play('livre');
-  $('daily-btn').onclick = () => void play('desafio');
-  $('again').onclick = () => void play();
+  $('play').onclick = () => play('livre');
+  $('daily-btn').onclick = () => play('desafio');
+  $('again').onclick = () => play();
   $('share').onclick = () => void share();
-  $('over-login').onclick = () => account.openLogin(() => ($('over-login').hidden = true));
   $('menu-btn').onclick = toMenu;
   $('quit').onclick = toMenu;
   $('resume').onclick = () => pause(false);
@@ -454,33 +350,20 @@ async function boot() {
   };
 
   // ---------- missões, lojinha, ajustes ----------
-  $('missions-btn').onclick = async () => {
-    if (account.ranked) {
-      await account.refresh();
-      openMissions(account.user!.missions, account.user!.streak, true);
-    } else openMissions(viewMissions(today(), localMissions()), localStreak(), false);
-  };
-  $('missoes-login').onclick = () => {
-    $<HTMLDialogElement>('dlg-missoes').close();
-    account.openLogin();
-  };
-  const shopState = (): ShopState => {
-    const u = account.ranked ? account.user! : null;
-    return { loggedIn: !!u, wallet: u?.wallet ?? 0, owned: u?.owned ?? [], look: u?.look ?? DEFAULT_LOOK, helmets: u?.helmets ?? 0 };
-  };
-  $('shop-btn').onclick = async () => {
-    if (account.ranked) await account.refresh();
-    openShop(
-      shopState(),
-      async (kind, id) => {
-        const r = kind === 'buy' ? await api.buy(id) : await api.equip(id);
-        account.user = r.user;
-        return shopState();
-      },
-      setLook,
-      () => account.openLogin(),
-    );
-  };
+  for (const d of document.querySelectorAll('dialog')) {
+    d.querySelector('[data-close]')?.addEventListener('click', () => d.close());
+    // clique fora da janela fecha
+    d.addEventListener('click', (e) => e.target === d && d.close());
+  }
+  $('missions-btn').onclick = () => openMissions(viewMissions(today(), cofre.missions), currentStreak(cofre.streak, today()));
+  $('shop-btn').onclick = () =>
+    openShop(cofre, (kind, id) => {
+      const r = (kind === 'buy' ? buy : equip)(cofre, id);
+      if (typeof r === 'string') return r;
+      setCofre(r);
+      game.setLook(r.look);
+      return r;
+    });
   $('settings-btn').onclick = () =>
     openSettings(settings, (s) => {
       settings = s;
@@ -490,43 +373,18 @@ async function boot() {
       if (game.phase === 'menu') game.setAmbience(sky(), false);
     });
 
-  // ---------- feedback ----------
-  // O link dos Ajustes abre o widget do Pegada (f.js no index.html, data-trigger). Fecha os Ajustes antes (a
-  // janela modal ficaria por cima dele).
-  type PegadaFeedback = { open?: () => void; context?: () => Record<string, string | number | boolean> };
-  const pegadaWin = window as unknown as { pegadaFeedback?: PegadaFeedback };
-  pegadaWin.pegadaFeedback = Object.assign(pegadaWin.pegadaFeedback ?? {}, {
-    // onde a pessoa estava (vai junto de cada envio)
-    context: () => ({
-      user: account.user?.username ? `@${account.user.username}` : account.user ? 'conta sem nome' : 'sem conta',
-      fase: game.themeId,
-      tela: `${innerWidth}x${innerHeight}`,
-      toque: matchMedia('(pointer: coarse)').matches,
-    }),
-  });
-  $('feedback-btn').addEventListener('click', () => {
-    $<HTMLDialogElement>('dlg-ajustes').close();
-    track('feedback_aberto');
-  });
-  /** Email da conta já preenchido no widget (o f.js lê o data-email do script, mesmo depois de carregar). */
-  function syncFeedbackEmail() {
-    const script = document.querySelector<HTMLScriptElement>('script[src$="/f.js"]');
-    if (script && account.user?.email) script.dataset.email = account.user.email;
-    else if (script) delete script.dataset.email;
-  }
-
   // ---------- teclado ----------
   window.addEventListener('keydown', (e) => {
     if (e.repeat) return;
-    // com uma janela aberta (entrar, ranking) o teclado é dela
-    if (document.querySelector('dialog[open]') || inFeedback(e.target)) return;
+    // com uma janela aberta (missões, lojinha, ajustes) o teclado é dela
+    if (document.querySelector('dialog[open]')) return;
     const k = e.key.toLowerCase();
     if (game.phase === 'menu' || game.phase === 'over') {
       if (k === 'enter' || k === ' ') {
         // com um botão em foco, o Enter é dele (o navegador já clica)
         if (k === 'enter' && document.activeElement instanceof HTMLButtonElement) return;
         e.preventDefault();
-        void play(game.phase === 'menu' ? 'livre' : mode);
+        play(game.phase === 'menu' ? 'livre' : mode);
       }
       return;
     }
@@ -564,7 +422,7 @@ async function boot() {
     start = null;
   };
   window.addEventListener('pointerdown', (e) => {
-    if (game.phase !== 'play' || (e.target as Element).closest('button, dialog, input') || inFeedback(e.target)) return;
+    if (game.phase !== 'play' || (e.target as Element).closest('button, dialog, input')) return;
     start = { x: e.clientX, y: e.clientY, id: e.pointerId };
   });
   window.addEventListener('pointermove', (e) => {
@@ -605,30 +463,8 @@ async function boot() {
 
 // Na Cassette (build `pnpm build:cassette`) o localStorage deles só fica pronto depois de Cassette.ready, e
 // Cassette.started() tira a tela de carregamento deles
-interface CassetteClient {
-  leaderboards: { submit(board: string, score: number): Promise<{ best: number; rank: number } | null> };
-}
-declare const Cassette: { ready: Promise<CassetteClient>; started(): void };
+declare const Cassette: { ready: Promise<unknown>; started(): void };
 const cassette = import.meta.env.MODE === 'cassette';
-const SHOWCASE_KEY = 'gatobu:cassette-recorde';
-
-/**
- * Ranking de vitrine na página da Cassette (board "recorde" em cassette/cassette.json). Só recebe corrida que o nosso
- * servidor refez e aceitou; o ranking que vale é o nosso. Sem login na Cassette o submit dá null: o recorde fica
- * guardado e vai junto na próxima corrida aceita.
- */
-async function showcase(distance: number) {
-  const pending = Math.max(distance, load<number>(SHOWCASE_KEY) ?? 0);
-  if (pending < 1) return;
-  try {
-    const sent = await (await Cassette.ready).leaderboards.submit('recorde', pending);
-    if (sent) localStorage.removeItem(SHOWCASE_KEY);
-    else save(SHOWCASE_KEY, pending);
-  } catch {
-    save(SHOWCASE_KEY, pending);
-  }
-}
-
 /** Tira a tela de abertura depois de dois quadros (o primeiro desenho do 3D já está na tela). */
 function hideSplash() {
   const s = document.getElementById('splash');
@@ -653,10 +489,10 @@ function hideSplash() {
   document.body.appendChild(p);
 });
 
-// app instalável e que abre sem internet (o jogo não precisa do servidor para rodar)
+// app instalável e que abre sem internet (não há servidor)
 if (import.meta.env.PROD && import.meta.env.MODE !== 'cassette' && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => {});
+    navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {});
     // o que esta abertura já baixou (JS, CSS, a parte do jogo, fontes) vai para o cache agora: sem isso só ficaria
     // guardado da segunda abertura em diante, e no iPhone o app da Tela de Início tem cache próprio
     void navigator.serviceWorker.ready.then((reg) => {

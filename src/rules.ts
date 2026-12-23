@@ -1,5 +1,5 @@
 // Regras puras do percurso, sem three.js: velocidade, sorteio com semente e o plano de cada fileira de obstáculos.
-// O jogo (src/game.ts), o servidor (server/app.ts, para conferir a distância) e os testes (test/) usam as mesmas
+// O jogo (src/game.ts) e os testes (test/) usam as mesmas
 // contas daqui: mudou a velocidade, muda para todo mundo junto.
 
 // ---------- velocidade ----------
@@ -58,7 +58,7 @@ export function seedOf(text: string): number {
   return h >>> 0;
 }
 
-/** Dia no horário de Brasília (AAAA-MM-DD): vira o ranking de hoje e a semente do desafio do dia. */
+/** Dia no horário de Brasília (AAAA-MM-DD): vira o dia das missões e a semente do desafio do dia. */
 export function dayKey(ms: number): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(ms);
 }
@@ -74,7 +74,7 @@ export const UNDER: readonly Kind[] = ['varal', 'faixa'];
 
 /**
  * Tamanho de cada obstáculo para a colisão: comprimento ao longo da rua e a faixa de altura que bloqueia. Os
- * modelos (src/props.ts e os temas) têm de caber nisso; o servidor usa estes números para refazer a corrida.
+ * modelos (src/props.ts e os temas) têm de caber nisso; a Sim usa estes números.
  */
 export const DIMS: Record<Kind, { len: number; yMin: number; yMax: number }> = {
   kombi: { len: 4.1, yMin: 0, yMax: 2.15 },

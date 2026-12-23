@@ -1,20 +1,22 @@
-// Service worker do Gatobu: deixa o jogo instalável e abrindo sem internet (o jogo não precisa do servidor;
-// sem rede, só somem conta e ranking). Registrado em src/main.ts, só no build de produção.
+// Service worker do Gatobu: deixa o jogo instalável e abrindo sem internet (não há servidor). Registrado em src/main.ts, só no build de produção.
 //   página        rede primeiro (para pegar versão nova logo); cópia guardada se cair ou passar de 3 s, como o resto
 //   /assets/*     guardado para sempre (o nome muda a cada build)
 //   fontes        guardadas na primeira vez
-//   API, Pegada   nunca passam por aqui
+//   Pegada        nunca passa por aqui
+// O jogo mora numa pasta (play.rfoel.dev/gatobu/): os endereços saem de BASE, a pasta deste arquivo.
 // A página manda, assim que o worker fica pronto, a lista do que já baixou (src/main.ts): assim o jogo abre sem
 // internet depois de uma única abertura com rede, mesmo tendo baixado tudo antes de o worker existir.
 const CACHE = 'gatobu-v1';
+const BASE = new URL('./', self.location.href).pathname;
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/favicon.svg', '/site.webmanifest'])));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll([BASE, `${BASE}favicon.svg`, `${BASE}site.webmanifest`])));
   self.skipWaiting();
 });
 
+// só os caches do Gatobu: os outros jogos do play.rfoel.dev dividem a mesma origem
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith('gatobu-') && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
 const FONTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
@@ -49,7 +51,7 @@ async function networkFirst(req, fallback, wait = 3000) {
 const guardavel = (u) => {
   try {
     const url = new URL(u);
-    return FONTS.includes(url.hostname) || (url.origin === location.origin && url.pathname.startsWith('/assets/'));
+    return FONTS.includes(url.hostname) || (url.origin === location.origin && url.pathname.startsWith(`${BASE}assets/`));
   } catch {
     return false;
   }
@@ -78,9 +80,9 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (req.mode === 'navigate') return e.respondWith(networkFirst(req, '/'));
+  if (req.mode === 'navigate') return e.respondWith(networkFirst(req, BASE));
   if (FONTS.includes(url.hostname)) return e.respondWith(cacheFirst(req));
-  if (url.origin !== location.origin || url.pathname.startsWith('/v1')) return;
-  if (url.pathname.startsWith('/assets/')) return e.respondWith(cacheFirst(req));
+  if (url.origin !== location.origin) return;
+  if (url.pathname.startsWith(`${BASE}assets/`)) return e.respondWith(cacheFirst(req));
   e.respondWith(networkFirst(req));
 });

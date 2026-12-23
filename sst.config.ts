@@ -1,16 +1,8 @@
 /// <reference path="./.sst/platform/config.d.ts" />
 
-// Infra do Gatobu (SST v4, AWS sa-east-1, serverless), no mesmo molde da Retrucada:
-// - site estático (S3 + CloudFront)
-// - API HTTP (/v1: contas, corridas, ranking) em API Gateway + Lambda (server/lambda.ts)
-// - uma tabela DynamoDB (layout das chaves em server/app.ts), com TTL e o índice Leaderboard
-// - emails de login pelo Amazon SES, de noreply@DOMAIN
-//
-// Domínio: gatobu.com (zona no Route 53 desta conta). O site fica em DOMAIN (www redireciona), a API em api.DOMAIN e o
-// SES manda o código de login de noreply@DOMAIN. Com DOMAIN = '', tudo volta para os endereços da AWS e o login não
-// manda email (o código só aparece no log da Lambda).
-const DOMAIN = 'gatobu.com';
-
+// Infra do Gatobu (SST v4, AWS sa-east-1): só o site estático, em play.rfoel.dev/gatobu. Não há servidor nem banco:
+// o que é de quem joga fica no navegador. O hub e o roteador do play.rfoel.dev ficam no repositório rfoel.dev, que
+// publica o id do roteador no parâmetro /play/router; aqui só entra uma rota nele.
 export default $config({
   app(input) {
     return {
@@ -19,63 +11,24 @@ export default $config({
       protect: input?.stage === 'production',
       home: 'aws',
       providers: {
+        // conta pessoal (perfil "default"); no GitHub Actions as credenciais vêm do OIDC
         aws: { region: 'sa-east-1', profile: process.env.GITHUB_ACTIONS ? undefined : 'default' },
       },
     };
   },
   async run() {
     const isProd = $app.stage === 'production';
-
-    const table = new sst.aws.Dynamo('Table', {
-      fields: { pk: 'string', sk: 'string', lb: 'string', rating: 'number' },
-      primaryIndex: { hashKey: 'pk', rangeKey: 'sk' },
-      // rankings: lb = "ALL" (geral) ou "DAY#<data>" (do dia), ordenados pela nota
-      globalIndexes: { Leaderboard: { hashKey: 'lb', rangeKey: 'rating' } },
-      ttl: 'expiresAt',
-      // Teto de vazão contra abuso (o pico real é ~1 leitura e ~1 escrita por segundo): passou, a chamada falha em vez de cobrar
-      transform: {
-        table: (args) => {
-          args.onDemandThroughput = { maxReadRequestUnits: 500, maxWriteRequestUnits: 100 };
-        },
-      },
-    });
-
-    const email = DOMAIN ? (isProd ? new sst.aws.Email('Email', { sender: DOMAIN }) : sst.aws.Email.get('Email', DOMAIN)) : null;
-
-    // sem o CORS do API Gateway: ele não responde à origem "null" do frame da Cassette; a Lambda manda os cabeçalhos
-    // (server/api.ts) e responde o OPTIONS pela rota $default. Não basta `cors: false`: o SST manda um CORS vazio, e
-    // com qualquer CORS ligado o API Gateway joga fora os cabeçalhos da Lambda. Por isso o transform tira o bloco todo.
-    const api = new sst.aws.ApiGatewayV2('Api', {
-      domain: isProd && DOMAIN ? `api.${DOMAIN}` : undefined,
-      transform: {
-        api: (args) => {
-          delete args.corsConfiguration;
-        },
-        // Limite de requisições para todos os clientes juntos (não por IP), contra abuso: o pico real é ~4 por segundo
-        stage: (args) => {
-          args.defaultRouteSettings = { throttlingRateLimit: 50, throttlingBurstLimit: 100 };
-        },
-      },
-    });
-    api.route('$default', {
-      handler: 'server/lambda.handler',
-      runtime: 'nodejs22.x',
-      memory: '512 MB',
-      timeout: '10 seconds',
-      // No máximo 100 execuções ao mesmo tempo (o pico real é 31): segura o custo se alguém martelar a API
-      concurrency: { reserved: 100 },
-      link: [table, ...(email ? [email] : [])],
-      // SITE_URL: de onde o email puxa o logo (public/email/logo.png)
-      environment: DOMAIN ? { MAIL_FROM: `Gatobu <noreply@${DOMAIN}>`, SITE_URL: `https://${DOMAIN}` } : {},
-    });
+    const router = isProd ? sst.aws.Router.get('Play', aws.ssm.getParameterOutput({ name: '/play/router' }).value) : undefined;
 
     const site = new sst.aws.StaticSite('Web', {
-      build: { command: 'pnpm build:web', output: 'dist' },
-      domain: isProd && DOMAIN ? { name: DOMAIN, redirects: [`www.${DOMAIN}`] } : undefined,
-      environment: { VITE_API_URL: api.url },
+      build: { command: 'pnpm build', output: 'dist' },
+      // o mesmo caminho do BASE no vite.config.ts
+      router: router && { instance: router, path: '/gatobu' },
     });
 
-    // Deploy pelo GitHub Actions (OIDC): só jobs no environment "production" do rfoel/gatobu (repositório privado).
+    // Deploy pelo GitHub Actions (OIDC): só jobs no environment "production" do rfoel/gatobu. O SST cria e muda todo
+    // tipo de recurso, então o papel tem AdministratorAccess; quem protege é a confiança. O provedor OIDC do GitHub
+    // já existe na conta.
     let deployRole: aws.iam.Role | undefined;
     if (isProd) {
       const github = aws.iam.getOpenIdConnectProviderOutput({ url: 'https://token.actions.githubusercontent.com' });
@@ -104,6 +57,6 @@ export default $config({
       new aws.iam.RolePolicyAttachment('DeployAdmin', { role: deployRole.name, policyArn: 'arn:aws:iam::aws:policy/AdministratorAccess' });
     }
 
-    return { site: site.url, api: api.url, deployRole: deployRole?.arn };
+    return { url: site.url, deployRole: deployRole?.arn };
   },
 });

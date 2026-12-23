@@ -75,7 +75,7 @@ interface Pick {
 export type Phase = 'menu' | 'play' | 'crash' | 'over';
 
 export interface RunOptions {
-  /** Semente do percurso (o servidor manda; o desafio do dia usa a mesma para todos). */
+  /** Semente do percurso (o desafio do dia usa a mesma para todos). */
   seed: number;
   /** Primeira corrida: três fileiras que ensinam os gestos. */
   tutorial: boolean;
@@ -83,7 +83,7 @@ export interface RunOptions {
   helmet?: boolean;
 }
 
-/** O que o servidor precisa para refazer a corrida. */
+/** O que basta para refazer a corrida. */
 export interface RunRecord {
   seed: number;
   tutorial: boolean;
@@ -546,7 +546,7 @@ export class Game {
     h.onFish(0);
   }
 
-  /** Semente e comandos da corrida de agora (para o servidor conferir). */
+  /** Semente e comandos da corrida de agora. */
   record(): RunRecord | null {
     const s = this.sim;
     return s && { seed: this.seed, tutorial: this.tutorial, steps: s.steps, inputs: s.inputs.slice() };
@@ -595,7 +595,7 @@ export class Game {
     let travel = 0;
     if (sim) {
       if (!this.paused && sim.phase !== 'over') {
-        // passos fixos: a corrida anda igual em qualquer tela (e o servidor consegue refazer)
+        // passos fixos: a corrida anda igual em qualquer tela (e dá para refazer)
         this.acc += dt;
         let n = 0;
         while (this.acc >= STEP && n < 8) {

@@ -1,7 +1,7 @@
 // A corrida sem desenho: voo, fileiras, peixinhos, poderes, colisão e dicas do tutorial, em passos fixos de 1/60 s.
-// O jogo (src/game.ts) roda isto e desenha o resultado; o servidor (server/app.ts) roda de novo com a mesma
-// semente e os mesmos comandos para conferir a distância e os peixinhos. Por isso aqui só entra conta que sai
-// igual em qualquer motor de JavaScript: + - * / e raiz (nada de Math.exp, Math.sin, Math.random).
+// O jogo (src/game.ts) roda isto e desenha o resultado; a mesma
+// semente com os mesmos comandos dá sempre a mesma corrida (é o que faz o desafio do dia ser igual para todos). Por isso
+// aqui só entra conta que sai igual em qualquer motor de JavaScript: + - * / e raiz (nada de Math.exp, Math.sin, Math.random).
 import { Course, DIMS, type Hint, type Kind, makeRng, OVER, type Power, speedAt, timeAt, TUTORIAL_ROWS, UNDER } from './rules';
 
 export const STEP = 1 / 60;
@@ -21,7 +21,7 @@ const CRASH_TIME = 1.3;
 /** Peixinhos no arco por cima de um obstáculo: sen(πt) para t = 0, 1/5 … 1 (tabela, para sair igual em todo lugar). */
 const ARC = [0, 0.5877852522924731, 0.9510565162951535, 0.9510565162951536, 0.5877852522924732, 0];
 
-/** e^-x por série (só soma e multiplicação): igual em todo navegador e no servidor. */
+/** e^-x por série (só soma e multiplicação): igual em todo navegador. */
 function expNeg(x: number): number {
   let sum = 1,
     term = 1;
@@ -74,7 +74,7 @@ export interface RunStats {
   powers: number;
 }
 
-/** O que o jogo precisa saber para desenhar e tocar som. Tudo opcional: o servidor não escuta nada. */
+/** O que o jogo precisa saber para desenhar e tocar som. Tudo opcional: os testes não escutam nada. */
 export interface SimListener {
   obstacle?(o: SimObstacle): void;
   pickup?(p: SimPickup): void;
@@ -94,7 +94,7 @@ export interface SimListener {
 export interface SimOptions {
   seed: number;
   tutorial: boolean;
-  /** Começa de capacete (comprado na lojinha e gasto pelo servidor quando a corrida abre). */
+  /** Começa de capacete (comprado na lojinha e gasto quando a corrida começa). */
   helmet?: boolean;
 }
 
@@ -408,7 +408,7 @@ export class Sim {
 }
 
 /**
- * Refaz uma corrida a partir da semente e dos comandos (no servidor). Devolve o resultado, ou null se os comandos
+ * Refaz uma corrida a partir da semente e dos comandos. Devolve o resultado, ou null se os comandos
  * não fazem sentido (fora de ordem, depois do fim) ou se a corrida não acaba dentro de `maxSteps`.
  */
 export function replay(opts: SimOptions, inputs: unknown, maxSteps: number): RunStats | null {

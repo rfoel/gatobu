@@ -3,7 +3,7 @@
   "slug": "gatobu",
   "title": "Gatobu",
   "tagline": "A cat riding a vulture through a Brazilian neighborhood: an endless runner where you dodge vans, buses, market stalls and clotheslines.",
-  "description": "A ginger cat in aviator goggles rides a vulture low over a Brazilian neighborhood. Switch lanes, climb and swoop to dodge Kombi vans, buses, street-market stalls and clotheslines, and grab the little fish along the way.\n\n- **Four stages:** Neighborhood, Beach, São Paulo and Miami\n- **Daily challenge:** the same run for everyone, with its own leaderboard\n- **Daily missions** and a **shop** of cosmetics you buy with the fish you collect\n- **Leaderboards** for today and all time (sign in with your email, no password)\n- Play with the arrow keys or by swiping on your phone\n\nThe game's text is in Brazilian Portuguese, but you can play without reading a word: swipe or use the arrows and don't crash.",
+  "description": "A ginger cat in aviator goggles rides a vulture low over a Brazilian neighborhood. Switch lanes, climb and swoop to dodge Kombi vans, buses, street-market stalls and clotheslines, and grab the little fish along the way.\n\n- **Four stages:** Neighborhood, Beach, São Paulo and Miami\n- **Daily challenge:** the same run for everyone, new every day\n- **Daily missions** and a **shop** of cosmetics you buy with the fish you collect\n- Play with the arrow keys or by swiping on your phone\n\nThe game's text is in Brazilian Portuguese, but you can play without reading a word: swipe or use the arrows and don't crash.",
   "genres": [
     "arcade",
     "casual",
@@ -14,7 +14,6 @@
     "3d",
     "cat",
     "brazil",
-    "leaderboard",
     "daily-challenge"
   ],
   "stage": "released",
@@ -103,8 +102,7 @@
     "onlineServices": {
       "uses": true,
       "services": [
-        "Gatobu server (api.gatobu.com): email account, leaderboards, missions and shop",
-        "Pegada (pegada.dev): cookie-free stats and feedback form",
+        "Pegada (pegada.dev): cookie-free stats",
         "Google Fonts"
       ]
     }

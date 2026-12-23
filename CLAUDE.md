@@ -12,18 +12,17 @@ Gerenciador de pacotes: **pnpm**.
 - Obstáculo novo: tamanho em `DIMS` (`src/rules.ts`), batendo com as alturas de voo em `src/sim.ts` (`Y_MID`, `Y_UP`,
   `Y_DOWN` e a caixa `HB`); o modelo (props ou tema) tem de caber nisso. Conferir que a fileira nunca fecha as três
   faixas (`pnpm test`).
-- Servidor (`server/`): mesmo desenho da Retrucada (single-table pk/sk, `Store` em memória ou DynamoDB). A velocidade
-  do jogo fica em `src/rules.ts` e o servidor usa a mesma conta (`maxDistance = distanceAt`): não duplique.
-- Corrida (`src/rules.ts`, `src/sim.ts`): o servidor refaz cada corrida com a semente e os comandos. Nada ali pode
-  usar `Math.random`, o tempo do quadro, `Math.exp`/`Math.sin` (variam entre navegadores) nem three.js; sorteio só
-  com o `rand` da semente. Mudou a regra da corrida: as corridas abertas antes do deploy podem ser recusadas.
-  Desenho, som e cenário ficam em `src/game.ts` e nos props, fora da `Sim`.
+- Sem servidor: conta, ranking e API saíram. O que é de quem joga fica no `localStorage`, pelo cofre (`src/cofre.ts`).
+- Corrida (`src/rules.ts`, `src/sim.ts`): a mesma semente e os mesmos comandos dão sempre a mesma corrida (o desafio do
+  dia depende disso). Nada ali pode usar `Math.random`, o tempo do quadro, `Math.exp`/`Math.sin` (variam entre
+  navegadores) nem three.js; sorteio só com o `rand` da semente. Desenho, som e cenário ficam em `src/game.ts` e nos
+  props, fora da `Sim`.
 - Fase nova: arquivo próprio com os objetos e o `Theme` (molde e peças comuns em `src/fase.ts`, exemplo em
   `src/miami.ts`) e uma linha em `THEMES` (`src/themes.ts`), que já faz a aba do menu. Não mude a chave de uma fase
   que já existe (vai no `localStorage` e no analytics).
-- Lojinha e missões (`src/shop.ts`, `src/missions.ts`): o servidor confere preço e posse por esse catálogo; não mude
+- Lojinha e missões (`src/shop.ts`, `src/missions.ts`): o cofre confere preço e posse por esse catálogo; não mude
   o `id` de um item já vendido.
-- Produção em gatobu.com. O push na `main` lança a versão e faz o deploy (GitHub Actions, `rfoel/gatobu`, privado).
+- Produção em play.rfoel.dev/gatobu (o hub fica no repositório `rfoel.dev`). O push na `main` lança a versão e faz o deploy (GitHub Actions, `rfoel/gatobu`, privado).
 
 ## Commits e versões
 - Commits em [Conventional Commits](https://www.conventionalcommits.org): o semantic-release calcula a versão por eles

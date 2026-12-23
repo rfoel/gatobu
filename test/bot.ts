@@ -1,5 +1,5 @@
 // Piloto automático para os testes: olha a fileira que vem chegando na faixa e faz o gesto que passa por ela.
-// Não é perfeito (e nem precisa): serve para gerar corridas de verdade, com comandos, para o servidor refazer.
+// Não é perfeito (e nem precisa): serve para gerar corridas de verdade, com comandos, para refazer.
 import { OVER, UNDER } from '../src/rules';
 import { Sim, type SimOptions } from '../src/sim';
 

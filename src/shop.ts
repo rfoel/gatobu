@@ -1,5 +1,5 @@
-// A lojinha: enfeites do gato e do urubu comprados com peixinhos. O catálogo fica aqui porque o servidor
-// (server/app.ts) confere preço e posse com ele, e o jogo (src/rider.ts) desenha com as cores daqui.
+// A lojinha: enfeites do gato e do urubu comprados com peixinhos. O cofre
+// (src/cofre.ts) confere preço e posse com ele, e o jogo (src/rider.ts) desenha com as cores daqui.
 
 export type Slot = 'gato' | 'lenco' | 'oculos' | 'chapeu' | 'urubu';
 
@@ -7,7 +7,7 @@ export interface Item {
   id: string;
   slot: Slot;
   name: string;
-  /** Preço em peixinhos (0 = já vem com a conta). */
+  /** Preço em peixinhos (0 = todo mundo já tem). */
   price: number;
   /** Cor principal (lenço, lente dos óculos, chapéu), o pelo do gato ou as penas do urubu. */
   color: number;
@@ -61,7 +61,7 @@ export const ITEMS: Item[] = [
 
 /**
  * O capacete da lojinha: não é enfeite, é gasto. Compra um (só um por vez) e a próxima corrida já começa com ele,
- * que aguenta uma batida. O servidor desconta quando a corrida abre.
+ * que aguenta uma batida. É gasto quando a corrida começa.
  */
 export const HELMET = { id: 'capacete', name: 'Capacete', price: 150, max: 1 } as const;
 

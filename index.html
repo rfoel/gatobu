@@ -6,7 +6,7 @@
     <title>Gatobu · O gato que voa de urubu | Jogo grátis no navegador</title>
     <meta name="description" content="Jogo de corrida sem fim grátis no navegador: um gato caramelo montado num urubu voando pelo bairro. Desvie de kombi, ônibus, barraca de feira e varal, e pegue os peixinhos. Sem instalar nada, no celular ou no computador." />
     <meta name="theme-color" content="#1d4fa0" />
-    <link rel="canonical" href="https://gatobu.com/" />
+    <link rel="canonical" href="https://play.rfoel.dev/gatobu/" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
@@ -17,8 +17,8 @@
     <meta property="og:locale" content="pt_BR" />
     <meta property="og:title" content="Gatobu · O gato que voa de urubu" />
     <meta property="og:description" content="Jogo de corrida sem fim grátis no navegador: desvie de kombi, ônibus, barraca de feira e varal, e pegue os peixinhos." />
-    <meta property="og:url" content="https://gatobu.com/" />
-    <meta property="og:image" content="https://gatobu.com/og.jpg" />
+    <meta property="og:url" content="https://play.rfoel.dev/gatobu/" />
+    <meta property="og:image" content="https://play.rfoel.dev/gatobu/og.jpg" />
     <meta property="og:image:type" content="image/jpeg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
@@ -26,14 +26,12 @@
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Gatobu · O gato que voa de urubu" />
     <meta name="twitter:description" content="Jogo de corrida sem fim grátis no navegador: desvie de kombi, ônibus, barraca de feira e varal, e pegue os peixinhos." />
-    <meta name="twitter:image" content="https://gatobu.com/og.jpg" />
+    <meta name="twitter:image" content="https://play.rfoel.dev/gatobu/og.jpg" />
     <meta name="twitter:image:alt" content="Cupom do Mercadinho do Urubu com o nome Gatobu e, ao lado, um gato caramelo de óculos de aviador montado num urubu, voando por uma rua de bairro com bandeirinhas" />
-    <script type="application/ld+json">{"@context": "https://schema.org", "@type": "VideoGame", "name": "Gatobu", "url": "https://gatobu.com/", "description": "Jogo de corrida sem fim grátis no navegador: um gato caramelo montado num urubu voando pelo bairro. Desvie de kombi, ônibus, barraca de feira e varal, e pegue os peixinhos.", "image": "https://gatobu.com/og.jpg", "inLanguage": "pt-BR", "genre": ["Corrida sem fim", "Arcade", "Casual"], "gamePlatform": ["Navegador", "Celular", "Computador"], "applicationCategory": "Game", "operatingSystem": "Web", "playMode": "SinglePlayer", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "BRL"}}</script>
-    <!-- Pegada (pegada.dev): visitas, eventos (src/analytics.ts) e mapa de calor (data-heatmap), sem cookies -->
-    <script defer src="https://pegada.dev/p.js" data-site="snjm82ux" data-heatmap></script>
-    <!-- f.js: feedback com conversa, aberto pelo link dos Ajustes (sem botão flutuante, que ficaria por cima do
-         jogo). Textos e cor no Pegada (formulário "Feedback"); contexto e email da conta em src/main.ts -->
-    <script defer src="https://pegada.dev/f.js" data-site="snjm82ux" data-button="false" data-trigger="#feedback-btn"></script>
+    <script type="application/ld+json">{"@context": "https://schema.org", "@type": "VideoGame", "name": "Gatobu", "url": "https://play.rfoel.dev/gatobu/", "description": "Jogo de corrida sem fim grátis no navegador: um gato caramelo montado num urubu voando pelo bairro. Desvie de kombi, ônibus, barraca de feira e varal, e pegue os peixinhos.", "image": "https://play.rfoel.dev/gatobu/og.jpg", "inLanguage": "pt-BR", "genre": ["Corrida sem fim", "Arcade", "Casual"], "gamePlatform": ["Navegador", "Celular", "Computador"], "applicationCategory": "Game", "operatingSystem": "Web", "playMode": "SinglePlayer", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "BRL"}}</script>
+    <!-- Pegada (pegada.dev): visitas, eventos (src/analytics.ts) e mapa de calor (data-heatmap), sem cookies. É o site
+         do rfoel.dev, que vale para os subdomínios -->
+    <script defer src="https://pegada.dev/p.js" data-site="pplzowlv" data-heatmap></script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Barlow+Condensed:wght@600;700;800&family=Bungee&family=Luckiest+Guy&family=Rubik:wght@500;700;800&family=Space+Mono:wght@700&display=swap" rel="stylesheet" />
@@ -94,7 +92,6 @@
 
     <!-- menu: tela de título sobre a cena, num painel de vidro escuro -->
     <section id="menu" class="screen">
-      <button class="conta" id="account-btn" hidden></button>
       <!-- o menu é um cupom de embarque, irmão do cupom do fim da corrida -->
       <div class="entrada">
         <div class="cupom cupom-menu">
@@ -123,64 +120,12 @@
         <div class="mini">
           <button id="missions-btn">Missões</button>
           <button id="shop-btn">Lojinha</button>
-          <button id="ranking-btn" hidden>Ranking</button>
           <button id="settings-btn">Ajustes</button>
         </div>
       </div>
     </section>
 
     <!-- janelas em papel de cupom (mesmo papel do menu e do fim) -->
-
-    <!-- entrar: email → código → nome -->
-    <dialog id="dlg-login" class="papel">
-      <button class="fechar" data-close aria-label="Fechar">×</button>
-      <form id="login-email" method="dialog">
-        <p class="cupom-head">Cadastro de passageiro</p>
-        <h2>Entrar</h2>
-        <p class="cupom-line">--------------------------------</p>
-        <p class="texto">Sem senha: mandamos um código para o seu email. Com conta, suas corridas entram no ranking.</p>
-        <label class="campo"><span>Email</span><input type="email" name="email" placeholder="seu@email.com" autocomplete="email" required /></label>
-        <button class="botao" type="submit">Mandar código</button>
-      </form>
-      <form id="login-code" method="dialog" hidden>
-        <p class="cupom-head">Cadastro de passageiro</p>
-        <h2>Código</h2>
-        <p class="cupom-line">--------------------------------</p>
-        <p class="texto">Digite os 6 números que chegaram em <b id="login-to"></b>.</p>
-        <label class="campo"><span>Código</span><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" required /></label>
-        <button class="botao" type="submit">Entrar</button>
-        <button class="link" type="button" id="login-back">Trocar email</button>
-      </form>
-      <form id="login-name" method="dialog" hidden>
-        <p class="cupom-head">Cadastro de passageiro</p>
-        <h2>Seu nome</h2>
-        <p class="cupom-line">--------------------------------</p>
-        <p class="texto">É como você aparece no ranking. Não dá para trocar depois.</p>
-        <label class="campo"><span>Nome</span><input name="name" maxlength="16" placeholder="gato_voador" autocomplete="username" required /></label>
-        <button class="botao" type="submit">Salvar</button>
-      </form>
-      <p class="erro" id="login-error" hidden></p>
-      <p class="cupom-foot">obrigado, volte sempre</p>
-    </dialog>
-
-    <!-- ranking: hoje e geral -->
-    <dialog id="dlg-ranking" class="papel">
-      <button class="fechar" data-close aria-label="Fechar">×</button>
-      <p class="cupom-head">Mercadinho do Urubu</p>
-      <h2>Ranking</h2>
-      <div class="abas" role="tablist">
-        <button role="tab" data-board="day" aria-selected="true">Hoje</button>
-        <button role="tab" data-board="all" aria-selected="false">Geral</button>
-        <button role="tab" data-board="seed" aria-selected="false">Desafio</button>
-      </div>
-      <p class="cupom-line">--------------------------------</p>
-      <p class="cabecalho"><span>#</span><span>Nome</span><span>Metros</span></p>
-      <ol class="lista" id="ranking-list"></ol>
-      <p class="cupom-line">--------------------------------</p>
-      <p class="eu" id="ranking-me" hidden></p>
-      <button class="link" id="ranking-login" hidden>Entrar para aparecer aqui</button>
-      <p class="cupom-foot">atualizado agora</p>
-    </dialog>
 
     <!-- missões do dia -->
     <dialog id="dlg-missoes" class="papel">
@@ -192,7 +137,6 @@
       <ul class="missoes" id="missoes-list"></ul>
       <p class="cupom-line">--------------------------------</p>
       <p class="texto" id="missoes-streak"></p>
-      <button class="link" id="missoes-login" hidden>Entrar para ganhar os peixinhos</button>
       <p class="cupom-foot">renova à meia-noite</p>
     </dialog>
 
@@ -209,7 +153,6 @@
       <p class="cupom-line">--------------------------------</p>
       <ul class="loja" id="loja-list"></ul>
       <p class="erro" id="loja-erro" hidden></p>
-      <button class="link" id="loja-login" hidden>Entrar para comprar</button>
       <p class="cupom-foot">peixinho pego é peixinho guardado</p>
     </dialog>
 
@@ -225,24 +168,6 @@
       <label class="opcao"><input type="checkbox" name="rain" /><span>Chuva de vez em quando</span></label>
       <label class="opcao"><input type="checkbox" name="haptics" /><span>Vibração<small>nos gestos, poderes e batidas</small></span></label>
       <p class="cupom-foot">vale para este aparelho</p>
-      <p class="cupom-line">--------------------------------</p>
-      <button class="link" id="feedback-btn">Mandar feedback</button>
-    </dialog>
-
-    <!-- conta -->
-    <dialog id="dlg-conta" class="papel">
-      <button class="fechar" data-close aria-label="Fechar">×</button>
-      <p class="cupom-head">Extrato do passageiro</p>
-      <h2 id="conta-nome"></h2>
-      <p class="sub" id="conta-email"></p>
-      <p class="cupom-line">--------------------------------</p>
-      <p class="row"><span>Recorde</span><b><span id="conta-best">0</span> m</b></p>
-      <p class="row"><span>Corridas</span><b id="conta-runs">0</b></p>
-      <p class="row"><span>Peixinhos</span><b id="conta-fish">0</b></p>
-      <p class="row"><span>Voados</span><b><span id="conta-meters">0</span> km</b></p>
-      <p class="row"><span>Para gastar</span><b id="conta-wallet">0</b></p>
-      <p class="cupom-line">--------------------------------</p>
-      <button class="link" id="logout">Sair da conta</button>
     </dialog>
 
     <!-- pausa: cupom, igual ao menu e ao fim -->
@@ -274,18 +199,12 @@
           <p class="cupom-line">--------------------------------</p>
           <p class="row total"><span>Recorde</span><b id="over-best">0 m</b></p>
           <p class="novo" id="over-record" hidden>recorde novo</p>
-          <p class="cupom-line" id="over-rank-line" hidden>--------------------------------</p>
-          <p class="row" id="over-rank-day" hidden><span>Ranking hoje</span><b></b></p>
-          <p class="row" id="over-rank-all" hidden><span>Ranking geral</span><b></b></p>
-          <p class="row" id="over-rank-seed" hidden><span>Ranking do desafio</span><b></b></p>
-          <p class="novo" id="over-rank-note" hidden></p>
           <div id="over-missions" hidden></div>
           <p class="cupom-foot">obrigado, volte sempre</p>
           <div class="carimbo" id="over-title">Bateu!</div>
         </div>
         <button class="botao" id="again">De novo</button>
         <button class="link" id="share">Compartilhar</button>
-        <button class="link" id="over-login" hidden>Entrar para salvar no ranking</button>
         <button class="link" id="menu-btn">Menu</button>
       </div>
     </section>

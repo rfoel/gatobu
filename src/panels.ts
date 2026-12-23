@@ -1,9 +1,9 @@
-// Janelas do menu além da conta e do ranking: missões do dia, lojinha e ajustes. O mesmo papel de cupom.
+// Janelas do menu: missões do dia, lojinha e ajustes. O mesmo papel de cupom.
 import { track } from './analytics';
+import { BUY_ERRORS, type BuyError, type Cofre } from './cofre';
 import { haptic } from './haptics';
 import type { MissionView } from './missions';
-import { ApiError, errorText } from './net';
-import { DEFAULT_LOOK, HELMET, ITEMS, type Look, owns, type Slot, SLOTS } from './shop';
+import { HELMET, ITEMS, owns, type Slot, SLOTS } from './shop';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -57,7 +57,7 @@ export function openSettings(cur: Settings, onChange: (s: Settings) => void) {
 
 // ---------- missões ----------
 
-export function openMissions(list: MissionView[], streak: number, loggedIn: boolean) {
+export function openMissions(list: MissionView[], streak: number) {
   const ul = $('missoes-list');
   ul.innerHTML = list
     .map((m) => {
@@ -70,37 +70,27 @@ export function openMissions(list: MissionView[], streak: number, loggedIn: bool
     })
     .join('');
   $('missoes-streak').textContent = streak > 0 ? `${streak} ${streak === 1 ? 'dia' : 'dias seguidos'} no desafio` : 'Jogue o desafio do dia para começar a sequência';
-  $('missoes-login').hidden = loggedIn;
   track('missoes_abertas');
   $<HTMLDialogElement>('dlg-missoes').showModal();
 }
 
 // ---------- lojinha ----------
 
-export interface ShopState {
-  loggedIn: boolean;
-  wallet: number;
-  owned: string[];
-  look: Look;
-  helmets: number;
-}
-
 /**
- * Lojinha: uma aba por parte (lenço, óculos, chapéu, urubu). `act` compra ou veste e devolve o estado novo
- * (ou lança ApiError); `preview` mostra no urubu do menu.
+ * Lojinha: uma aba por parte (lenço, óculos, chapéu, urubu). `act` compra ou veste e devolve o cofre novo, ou por
+ * que não deu.
  */
-export function openShop(state: ShopState, act: (kind: 'buy' | 'equip', id: string) => Promise<ShopState>, preview: (look: Look) => void, login: () => void) {
+export function openShop(state: Cofre, act: (kind: 'buy' | 'equip', id: string) => Cofre | BuyError) {
   let slot: Slot = 'gato';
   const dlg = $<HTMLDialogElement>('dlg-loja');
   const render = () => {
-    $('loja-wallet').textContent = state.loggedIn ? fmt(state.wallet) : '—';
+    $('loja-wallet').textContent = fmt(state.wallet);
     $('loja-abas').innerHTML = SLOTS.map((s) => `<button role="tab" data-slot="${s.slot}" aria-selected="${s.slot === slot}">${s.name}</button>`).join('');
-    const look = state.loggedIn ? state.look : DEFAULT_LOOK;
     $('loja-list').innerHTML = ITEMS.filter((i) => i.slot === slot)
       .map((i) => {
         const mine = owns(state.owned, i.id);
-        const using = look[slot] === i.id;
-        const action = using ? '<b>usando</b>' : !state.loggedIn ? `<b>${i.price ? `${fmt(i.price)} 🐟` : 'grátis'}</b>` : mine ? `<button data-act="equip" data-id="${i.id}">vestir</button>` : `<button data-act="buy" data-id="${i.id}" ${state.wallet < i.price ? 'disabled' : ''}>${fmt(i.price)} 🐟</button>`;
+        const using = state.look[slot] === i.id;
+        const action = using ? '<b>usando</b>' : mine ? `<button data-act="equip" data-id="${i.id}">vestir</button>` : `<button data-act="buy" data-id="${i.id}" ${state.wallet < i.price ? 'disabled' : ''}>${fmt(i.price)} 🐟</button>`;
         const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
         // pelagem e ouro: a cor com as listras e o claro (o ouro com o brilho no meio)
         const bg = !i.color ? '' : i.metal ? `linear-gradient(135deg, ${hex(i.shade!)}, ${hex(i.color)} 35%, ${hex(i.light!)} 50%, ${hex(i.color)} 65%, ${hex(i.shade!)})` : i.shade ? `linear-gradient(135deg, ${hex(i.light!)} 0 30%, ${hex(i.color)} 30% 70%, ${hex(i.shade)} 70%)` : hex(i.color);
@@ -110,8 +100,7 @@ export function openShop(state: ShopState, act: (kind: 'buy' | 'equip', id: stri
       .join('');
     const full = state.helmets >= HELMET.max;
     $('loja-capacetes').textContent = full ? 'vai na próxima corrida' : 'aguenta uma batida';
-    $('loja-capacete-acao').innerHTML = !state.loggedIn || full ? `<b>${full ? 'é seu' : `${fmt(HELMET.price)} 🐟`}</b>` : `<button data-act="buy" data-id="${HELMET.id}" ${state.wallet < HELMET.price ? 'disabled' : ''}>${fmt(HELMET.price)} 🐟</button>`;
-    $('loja-login').hidden = state.loggedIn;
+    $('loja-capacete-acao').innerHTML = full ? '<b>é seu</b>' : `<button data-act="buy" data-id="${HELMET.id}" ${state.wallet < HELMET.price ? 'disabled' : ''}>${fmt(HELMET.price)} 🐟</button>`;
     $('loja-erro').hidden = true;
   };
   $('loja-abas').onclick = (e) => {
@@ -120,31 +109,24 @@ export function openShop(state: ShopState, act: (kind: 'buy' | 'equip', id: stri
     slot = b.dataset.slot as Slot;
     render();
   };
-  const onAct = async (e: MouseEvent) => {
+  const onAct = (e: MouseEvent) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-act]');
     if (!b || b.disabled) return;
-    b.disabled = true;
-    try {
-      state = await act(b.dataset.act as 'buy' | 'equip', b.dataset.id!);
-      preview(state.look);
-      if (b.dataset.act === 'buy') {
-        track('loja_comprou', { item: b.dataset.id! });
-        haptic('win');
-      }
-      render();
-    } catch (err) {
-      const el = $('loja-erro');
-      el.textContent = errorText(err instanceof ApiError ? err.code : 'error');
-      el.hidden = false;
-      b.disabled = false;
+    const r = act(b.dataset.act as 'buy' | 'equip', b.dataset.id!);
+    if (typeof r === 'string') {
+      $('loja-erro').textContent = BUY_ERRORS[r];
+      $('loja-erro').hidden = false;
+      return;
     }
+    state = r;
+    if (b.dataset.act === 'buy') {
+      track('loja_comprou', { item: b.dataset.id! });
+      haptic('win');
+    }
+    render();
   };
   $('loja-list').onclick = onAct;
   $('loja-capacete-acao').onclick = onAct;
-  $('loja-login').onclick = () => {
-    dlg.close();
-    login();
-  };
   render();
   track('loja_aberta');
   dlg.showModal();

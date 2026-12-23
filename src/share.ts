@@ -83,7 +83,7 @@ export async function cardImage(c: ShareCard): Promise<Blob | null> {
     if (i % 2 === 0) ctx.fillRect(bx, y0 + 790, w, 90);
     bx += w + 4;
   }
-  center('consegue mais? gatobu.com', y0 + 940, mono(34), INK, 0.7);
+  center('consegue mais? play.rfoel.dev/gatobu', y0 + 940, mono(34), INK, 0.7);
   // carimbo
   ctx.save();
   ctx.translate(x1 - 170, y0 + 210);

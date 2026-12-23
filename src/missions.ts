@@ -1,6 +1,5 @@
 // Missões do dia (três por dia, as mesmas para todo mundo, sorteadas pela data) e a sequência de dias seguidos
-// no desafio do dia. Conta igual no servidor (que dá os peixinhos de prêmio para quem tem conta) e no navegador
-// (que mostra o andamento de quem joga sem conta).
+// no desafio do dia. O andamento e os prêmios ficam no cofre (src/cofre.ts).
 import { makeRng, seedOf } from './rules';
 import type { RunStats } from './sim';
 
